@@ -53,7 +53,7 @@ class Config:
     # pure: 単独で構成するもの（data/pure/<名前>.csv）。片仮名など。いつも最低優先度の候補として並行して変換される
     pure: list[str] = field(default_factory=lambda: ["katakana-min"])
     # compound: 複合首辞のリスト（data/compound/<名前>.txt。セクション形式）。熟語・活用語・助詞つきの語・首辞となる仮名。左から順に優先される
-    compound: list[str] = field(default_factory=lambda: ["default", "jukugo"])
+    compound: list[str] = field(default_factory=lambda: ["default", "jukugo", "verbs", "adjectives"])
     # data/symbols/<名前>.csv
     symbols: str = "default"
     # 文字の分類表（繁体・簡体・新字体の判定用）: data/variants/<名前>.csv。空なら未使用
