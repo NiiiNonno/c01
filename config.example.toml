@@ -30,7 +30,9 @@ preedit = "latin"
 preedit_map = "cangjie5"
 
 # エラー音（音声ファイルのパス）。空なら鳴らさない。pw-play / paplay / aplay / ffplay のどれかが要る
-error_sound = ""
+# 絶対パス（~ 可）か、相対パス。相対パスは ~/.local/share/c01/、~/.config/c01/、同梱の c01/data/ の順に探す
+# 既定の "error_sound.wav" は同梱のもの。自分の音にするには、例えば ~/.local/share/c01/my_error.wav を置いて "my_error.wav" と書く
+error_sound = "error_sound.wav"
 
 # 候補窓の1ページの件数（1〜10。数字キー 0〜9 が使える）
 page_size = 10

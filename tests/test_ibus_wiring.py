@@ -176,7 +176,7 @@ def test_unreadable_input_plays_error_and_commits_nothing(engine, monkeypatch):
     monkeypatch.setattr(sound, "play", lambda path: played.append(path))
     type_keys(engine, "aq")
     assert press(engine, "space") is True  # キーは食べる
-    assert engine.committed == [] and played == ["data/error_sound.wav"]
+    assert engine.committed == [] and played == ["error_sound.wav"]
     assert engine.preedit == ("aq", True)
 
 

@@ -332,3 +332,17 @@ def test_z_is_an_ordinary_key_in_every_table():
         assert any("z" in code for code in c.heads)  # z を含むコードも除いていない
     c = compile_tables(Config(head=["dayi3"], symbols="ascii"))
     assert Interpreter(c).candidates("&z", Mode.KANJI)[0] == "心"
+
+
+def test_error_sound_relative_path_is_searched_in_data_dirs(tmp_path, monkeypatch):
+    from c01 import sound
+
+    d = tmp_path / "data"
+    d.mkdir()
+    (d / "my.wav").write_bytes(b"x")
+    monkeypatch.setenv("C01_DATA_DIR", str(d))
+    monkeypatch.chdir(tmp_path / "..")  # 作業フォルダには頼らない
+    assert sound.resolve("my.wav") == d / "my.wav"
+    assert sound.resolve(str(d / "my.wav")) == d / "my.wav"
+    assert sound.resolve("error_sound.wav").name == "error_sound.wav"  # 同梱のもの
+    assert sound.resolve("no_such.wav") is None
