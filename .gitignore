@@ -28,3 +28,5 @@ MANIFEST
 ### クライアント・エディタ固有（VS Code / macOS） ###
 .vscode/
 .DS_Store
+### 取得した元データの仮置き ###
+raw/

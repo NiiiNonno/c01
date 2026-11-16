@@ -356,3 +356,18 @@ def test_fullwidth_space_can_be_a_head_character(tmp_path, monkeypatch):
 
     write_csv(tmp_path / "h.csv", [("　", "zxaa"), ("a", "b")])
     assert load_cangjie([tmp_path / "h.csv"]) == {"zxaa": ["　"], "b": ["a"]}
+
+
+def test_kana_script_char_in_head_table_is_typed_as_a_head(tmp_path, monkeypatch):
+    """ヶ は片仮名の字種だが、片仮名表では打てない。首辞の表にあれば、首辞として打てる。"""
+    monkeypatch.setenv("C01_DATA_DIR", str(tmp_path))
+    from conftest import write_csv
+    from c01.config import Config
+    from c01.tables import compile_tables
+
+    write_csv(tmp_path / "tail/mini.csv", [("ka", "か")])
+    write_csv(tmp_path / "head/mini.csv", [("ヶ", "oh"), ("月", "b")])
+    (tmp_path / "compound").mkdir()
+    (tmp_path / "compound/m.txt").write_text("[@x]\nヶ月\n", encoding="utf-8")
+    c = compile_tables(Config(tail="mini", pure=[], head=["mini"], compound=["m"]))
+    assert list(c.compound) == ["ohb"] and not c.warnings

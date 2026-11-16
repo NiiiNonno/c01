@@ -32,7 +32,7 @@ from .config import Config, cache_dir, find_data
 from .kana import has_kana, parse_kana, script_of
 from .sections import SectionError, load_sections
 
-COMPILED_VERSION = 11
+COMPILED_VERSION = 12
 MAX_VARIANTS = 24  # 1つの項目から作る打鍵列の最大数
 
 
@@ -204,6 +204,9 @@ class Reverse:
         for idx, (s, chunk) in enumerate(segs):
             if s:
                 alts = self.run(chunk, s, final=(idx == len(segs) - 1))
+                if not alts and all(ch in self.codes for ch in chunk):
+                    # 仮名の字種でも、仮名表で打てず、首辞の表にある字（ヶ など）は、首辞として打つ
+                    alts = [("".join(p), "") for p in itertools.product(*(self.codes[ch] for ch in chunk))][:MAX_VARIANTS]
             else:
                 alts = [(code, "") for code in self.codes.get(chunk, ())]
             if not alts:
