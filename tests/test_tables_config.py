@@ -346,3 +346,13 @@ def test_error_sound_relative_path_is_searched_in_data_dirs(tmp_path, monkeypatc
     assert sound.resolve(str(d / "my.wav")) == d / "my.wav"
     assert sound.resolve("error_sound.wav").name == "error_sound.wav"  # 同梱のもの
     assert sound.resolve("no_such.wav") is None
+
+
+def test_fullwidth_space_can_be_a_head_character(tmp_path, monkeypatch):
+    """全角空白 U+3000 は空行ではなく、1文字の字として読む。"""
+    monkeypatch.setenv("C01_DATA_DIR", str(tmp_path))
+    from conftest import write_csv
+    from c01.tables import load_cangjie
+
+    write_csv(tmp_path / "h.csv", [("　", "zxaa"), ("a", "b")])
+    assert load_cangjie([tmp_path / "h.csv"]) == {"zxaa": ["　"], "b": ["a"]}
