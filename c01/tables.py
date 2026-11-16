@@ -5,7 +5,7 @@
   head/<名前>.csv                          : 文字, コード[, first]     （倉頡表・追加字。上の行ほど優先）
   tail/<名前>.csv                          : 入力, 出力[, 出力後に残す入力]   （尾辞の仮名表。平仮名なら和漢混淆、片仮名なら和漢混淆（片））
   pure/<名前>.csv                          : 入力, 出力[, 出力後に残す入力]   （単独で構成するもの。片仮名など。最低優先度で並行して変換）
-  compound/<名前>.txt                      : セクション形式（sections.py）。[語群] を定義し、[!出力] の項目で (語群) を参照して広げる
+  compound/<名前>.txt                      : セクション形式（sections.py）。[語群] を定義し、[!出力]（首辞が続けられない）/ [@出力]（続けられる）の項目で (語群) を参照して広げる
   symbols/<名前>.csv                       : キー, 出力
   preedit/<名前>.csv                       : キー, 表示
   variants/<名前>.csv                      : 文字, 分類(common/trad/simp/shin)
@@ -32,7 +32,7 @@ from .config import Config, cache_dir, find_data
 from .kana import has_kana, parse_kana, script_of
 from .sections import SectionError, load_sections
 
-COMPILED_VERSION = 6
+COMPILED_VERSION = 8
 MAX_VARIANTS = 24  # 1つの項目から作る打鍵列の最大数
 
 
@@ -221,8 +221,8 @@ class Compiled:
     pures: tuple[dict[str, tuple[str, str]], ...] = ()
     # 打鍵列 → 字（首辞）
     heads: dict[str, tuple[str, ...]] = field(default_factory=dict)
-    # 打鍵列 → [(出力, 残す入力, 仮名を含むか)]（複合首辞）
-    compound: dict[str, tuple[tuple[str, str, bool], ...]] = field(default_factory=dict)
+    # 打鍵列 → [(出力, 残す入力, 仮名を含むか, 首辞が続けられるか)]（複合首辞）
+    compound: dict[str, tuple[tuple[str, str, bool, bool], ...]] = field(default_factory=dict)
     symbols: dict[str, str] = field(default_factory=dict)
     preedit_map: dict[str, str] = field(default_factory=dict)
     buffer_chars: frozenset[str] = frozenset()
@@ -316,7 +316,7 @@ def compile_tables(cfg: Config) -> Compiled:
 
     # 複合首辞
     rev = Reverse(heads, [c.tail, *c.pures])
-    compound: dict[str, list[tuple[str, str, bool]]] = {}
+    compound: dict[str, list[tuple[str, str, bool, bool]]] = {}
     for key in sorted(k for k in files if k.startswith("compound")):
         path = files[key]
         skipped: list[str] = []
@@ -324,7 +324,7 @@ def compile_tables(cfg: Config) -> Compiled:
             entries = load_sections(path)
         except SectionError as e:
             raise TableError(str(e)) from e
-        for no, label, text in entries:
+        for no, label, text, cont in entries:
             if not char_ok(text):
                 continue  # 絞り込みで除いたもの
             strokes = rev.strokes(text)
@@ -334,7 +334,7 @@ def compile_tables(cfg: Config) -> Compiled:
             hk = has_kana(text)
             for stroke, pb in strokes:
                 lst = compound.setdefault(stroke, [])
-                entry = (text, pb, hk)
+                entry = (text, pb, hk, cont)
                 if entry not in lst:
                     lst.append(entry)
         if skipped:
@@ -348,8 +348,8 @@ def compile_tables(cfg: Config) -> Compiled:
     if "preedit" in files:
         c.preedit_map = load_pairs(files["preedit"])
 
-    # 打鍵として受け取る文字: 仮名表と倉頡のコードに現れる文字、z（仮名の選択）、-
-    chars: set[str] = {"-", "z"}
+    # 打鍵として受け取る文字: 仮名表と倉頡のコードに現れる文字、z（仮名の選択）、-、'（首辞の区切り）
+    chars: set[str] = {"-", "z", "'"}
     for t in (c.tail, *c.pures):
         for k in t:
             chars.update(k)

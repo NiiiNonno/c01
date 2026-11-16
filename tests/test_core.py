@@ -4,6 +4,7 @@ import pytest
 
 from c01.config import Config
 from c01.core import Interpreter, Mode, parse_kana
+from c01.sections import load_sections
 from c01.tables import compile_tables
 from conftest import write_csv
 
@@ -104,8 +105,8 @@ def test_head_then_tail_still_works(interp):
 # ---- 熟語・連続した倉頡・漢かな字 ---------------------------------------------------
 
 def test_consecutive_cangjie_from_jukugo(interp):
-    assert cands(interp, "oiargrmbc") == ["倉頡"]
-    assert cands(interp, "oiargrmbc", Mode.KANJI) == ["倉頡"]
+    assert cands(interp, "oiargrmbc")[0] == "倉頡"  # 熟語（首辞1つ）が、字を並べたもの（首辞2つ以上）より先
+    assert cands(interp, "oiargrmbc", Mode.KANJI)[0] == "倉頡"
 
 
 def test_mixed_entries_round_trip(hepburn_compiled):
@@ -211,7 +212,8 @@ def test_no_pure_tables_means_no_pure_candidates():
 # ---- モード ------------------------------------------------------------------
 
 def test_kanji_mode_has_no_kana(interp):
-    assert cands(interp, "giru", Mode.KANJI) == []  # 去る には仮名が入る
+    assert "去る" not in cands(interp, "giru", Mode.KANJI)  # 去る には仮名が入る
+    assert not {"ぎる", "ギル"} & set(cands(interp, "giru", Mode.KANJI))
     assert cands(interp, "kanaz", Mode.KANJI) == []
     assert cands(interp, "hdi", Mode.KANJI)[0] == "私"
     assert "あい" not in cands(interp, "ai", Mode.KANJI)
@@ -222,8 +224,8 @@ def test_direct_mode_gives_nothing(interp):
 
 
 def test_unreadable_gives_empty(interp):
-    assert cands(interp, "aq") == []
-    assert cands(interp, "aqaq") == []
+    assert cands(interp, "ax") == []
+    assert cands(interp, "axax") == []
 
 
 def test_tail_katakana_is_wakan_konkou_kata(hepburn_compiled):
@@ -250,3 +252,77 @@ def test_max_split_limits_only_partial_matches(hepburn_compiled):
     assert len(few.candidates("niyo", Mode.HANWA)) < len(many.candidates("niyo", Mode.HANWA))
     # 全体が1字で読める候補は絞られない
     assert few.candidates("a", Mode.HANWA)[:2] == ["日", "曰"]
+
+
+# ---- 首辞を複数並べる（首辞+ 尾辞?）。首辞の数が少ないものが先、同じなら前から長い順 --------------
+
+def test_fewer_heads_come_first(interp):
+    """赤い（首辞1つ＋尾辞）は、赤戈（首辞2つ）より先。"""
+    c = cands(interp, "glnci")
+    assert c[0] == "赤い"
+    assert c.index("赤い") < c.index("赤戈")
+
+
+def test_multiple_heads_are_joined(interp):
+    """漢字 = etao + jnd。熟語リストに無くても、首辞を並べて打てる。"""
+    assert "漢字" in cands(interp, "etaojnd")
+    assert "漢字" in cands(interp, "etaojnd", Mode.KANJI)
+
+
+def test_boundary_key_separates_heads(interp):
+    """日本 = a + dm。adm と続けると別の字（1つの首辞）が先に出るので、' で区切る。"""
+    assert "日本" not in cands(interp, "adm")[:3]
+    assert cands(interp, "a'dm")[0] == "日本"
+
+
+def test_boundary_key_cannot_be_crossed_by_a_head(interp):
+    assert "杲む" not in cands(interp, "a'dm")  # ad が1つの首辞になる読みは、' に阻まれる
+    assert cands(interp, "a'dm") and all(not t.startswith("杲") for t in cands(interp, "a'dm"))
+
+
+def test_boundary_key_before_tail(interp):
+    assert cands(interp, "hdi'ni")[0] == "私に"
+
+
+def test_boundary_key_cannot_start_the_buffer(interp):
+    assert cands(interp, "'hdi") == []
+
+
+def test_candidates_are_capped(interp):
+    from c01.core import MAX_CANDIDATES
+
+    assert len(cands(interp, "ydhmljjomjvfhae")) <= MAX_CANDIDATES + 10  # 首辞の候補＋空首辞・pure
+
+
+# ---- compound に首辞が続けられるか（[!…] は不可、[@…] は可） -------------------------
+
+def test_compound_continuation_flag(tmp_path, monkeypatch):
+    """絶対（abcd）のあとに 値（ef）が続けられるのは [@…] のときだけ。
+    [!…] では、絶対値 は 首辞3つ（絶・対・値）としてしか読めず、首辞2つの 甲乙 より後ろになる。"""
+    monkeypatch.setenv("C01_DATA_DIR", str(tmp_path))
+    write_csv(tmp_path / "tail/mini.csv", [("ta", "た"), ("to", "と")])
+    write_csv(
+        tmp_path / "head/mini.csv",
+        [("絶", "ab"), ("対", "cd"), ("値", "ef"), ("甲", "abc"), ("乙", "def")],
+    )
+    (tmp_path / "compound").mkdir()
+    for mark in "@!":
+        (tmp_path / f"compound/m{ord(mark)}.txt").write_text(f"[{mark}x]\n絶対\n", encoding="utf-8")
+
+    def run(mark):
+        cfg = Config(tail="mini", pure=[], head=["mini"], compound=[f"m{ord(mark)}"])
+        return Interpreter(compile_tables(cfg)).candidates("abcdef", Mode.KANJI)
+
+    assert run("@")[0] == "絶対値"
+    c = run("!")
+    assert c.index("甲乙") < c.index("絶対値")
+    # どちらでも、最後の首辞としては使える
+    assert run("!")[0] != "絶対" and "絶対" in Interpreter(
+        compile_tables(Config(tail="mini", pure=[], head=["mini"], compound=[f"m{ord('!')}"]))
+    ).candidates("abcd", Mode.KANJI)
+
+
+def test_section_continuation_mark(tmp_path):
+    p = tmp_path / "t.txt"
+    p.write_text("[!A]\n必ず\n[@B]\n絶対\n", encoding="utf-8")
+    assert [(t, cont) for _, _, t, cont in load_sections(p)] == [("必ず", False), ("絶対", True)]

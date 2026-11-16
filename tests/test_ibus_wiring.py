@@ -174,10 +174,10 @@ def test_unreadable_input_plays_error_and_commits_nothing(engine, monkeypatch):
     from c01 import sound
 
     monkeypatch.setattr(sound, "play", lambda path: played.append(path))
-    type_keys(engine, "aq")
+    type_keys(engine, "ax")
     assert press(engine, "space") is True  # キーは食べる
     assert engine.committed == [] and played == [""]
-    assert engine.preedit == ("aq", True)
+    assert engine.preedit == ("ax", True)
 
 
 def test_symbol_key_commits_with_symbol(engine):
@@ -216,7 +216,7 @@ def test_mode_property_cycles_mode(engine):
     engine.do_property_activate("mode", 0)  # → 漢字のみ
     type_keys(engine, "giru")
     assert engine.aux[0].startswith(f"[{MODE_LABELS[Mode.KANJI]}]")
-    assert engine.table is None  # 漢字のみでは 去る（仮名を含む）は出ない
+    assert "去る" not in engine.table.cands  # 漢字のみでは 去る（仮名を含む）は出ない
 
 
 def test_z_selects_kana_in_engine(engine):

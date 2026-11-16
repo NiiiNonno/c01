@@ -8,7 +8,9 @@
     ()              ← 空（語尾が無い形）
     る
     れ
-    [!HEAD]         ← ! の付いたセクションが compound の項目になる（名前は自由。同じ名前でも別でも、書いた順に連なる）
+    [!HEAD]         ← ! の付いたセクションが compound の項目になる（名前は自由。同じ名前でも別でも、書いた順に連なる）。
+                      ! は「このあとに首辞が続けられない」（必ず など。尾辞は続けられる）
+    [@HEAD]         ← @ も compound の項目。こちらは「このあとに首辞が続けられる」（絶対 → 絶対値 など）
     (甲)は          ← 甲のメンバーそれぞれに「は」を付けた項目に展開する
     着(る＃一段)    ← 着 着る 着れ …
     必ず
@@ -38,7 +40,7 @@ PREDEFINED = {
 }
 
 _REF = re.compile(r"\(([^()]*)\)")
-_HEADER = re.compile(r"^\[(!?)([^\[\]]+)\]$")
+_HEADER = re.compile(r"^\[([!@]?)([^\[\]]+)\]$")
 
 
 class SectionError(Exception):
@@ -74,11 +76,11 @@ def _expand(line: str, classes: dict[str, list[str]], where: str) -> list[str]:
     return list(dict.fromkeys(out))
 
 
-def load_sections(path: Path) -> list[tuple[int, str, str]]:
-    """出力セクション（[!…]）の項目を、展開して (行番号, セクション名, 文字列) で返す。"""
+def load_sections(path: Path) -> list[tuple[int, str, str, bool]]:
+    """出力セクション（[!…] [@…]）の項目を、展開して (行番号, セクション名, 文字列, 首辞が続けられるか) で返す。"""
     classes: dict[str, list[str]] = {k: list(v) for k, v in PREDEFINED.items()}
-    current: tuple[str, bool] | None = None  # (名前, 出力か)
-    items: list[tuple[int, str, str]] = []
+    current: tuple[str, str] | None = None  # (名前, 印: "" 語群 / "!" 続けられない / "@" 続けられる)
+    items: list[tuple[int, str, str, bool]] = []
     defined_here: set[str] = set()
     with open(path, encoding="utf-8-sig") as f:
         for no, raw in enumerate(f, start=1):
@@ -88,7 +90,7 @@ def load_sections(path: Path) -> list[tuple[int, str, str]]:
                 continue
             m = _HEADER.match(line)
             if m:
-                out, name = bool(m.group(1)), m.group(2).strip()
+                out, name = m.group(1), m.group(2).strip()
                 if not name:
                     raise SectionError(f"{where}: セクションの名前が空です")
                 if not out:
@@ -109,7 +111,7 @@ def load_sections(path: Path) -> list[tuple[int, str, str]]:
             if out:
                 for text in expanded:
                     if text:
-                        items.append((no, name, text))
+                        items.append((no, name, text, out == "@"))
             else:
                 classes[name].extend(t for t in expanded if t not in classes[name])
     return items
