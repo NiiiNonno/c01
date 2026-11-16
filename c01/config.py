@@ -64,7 +64,7 @@ class Config:
     preedit: str = "latin"
     preedit_map: str = "cangjie5"
     # エラー音の音声ファイル（空なら鳴らさない）
-    error_sound: str = ""
+    error_sound: str = "data/error_sound.wav"
     # 候補窓の1ページの件数（数字キー 0〜9 で選ぶので 10 まで）
     page_size: int = 10
     # 首辞の後ろに尾辞が続く候補で、1つの打鍵長につき出す字の最大数（全体が1字で読める候補には効かない）
