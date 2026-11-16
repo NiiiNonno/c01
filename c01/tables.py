@@ -46,9 +46,11 @@ def _rows(path: Path):
     """(行番号, 列のリスト) を返す。コメント行・空行は飛ばす。"""
     with open(path, encoding="utf-8-sig", newline="") as f:
         for no, row in enumerate(csv.reader(f), start=1):
-            if not row or not row[0].strip():
+            # 全角空白（U+3000）などは文字として使えるので、strip() で空とみなさない。
+            # 飛ばすのは、空の行・ASCII の空白だけの行・# で始まる行だけ。
+            if not row or not row[0].strip(" \t"):
                 continue
-            if row[0].lstrip().startswith("#"):
+            if row[0].lstrip(" \t").startswith("#"):
                 continue
             yield no, row
 
