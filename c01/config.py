@@ -46,12 +46,12 @@ class Config:
     # 起動時のモード: direct（直接入力）/ kanji（漢字のみ）/ hanwa（和漢混淆）
     mode: str = "hanwa"
     # head: 首辞になる字の表（data/head/<名前>.csv）。倉頡表・追加字。左から順に優先される
-    head: list[str] = field(default_factory=lambda: ["cangjie5", "custom"])
+    head: list[str] = field(default_factory=lambda: ["cangjie5", "cangjie-supplement"])
     # tail: 尾辞（首辞のあとに続く仮名）の表（data/tail/<名前>.csv）。
     #   平仮名の表なら和漢混淆、片仮名の表なら和漢混淆（片）になる
-    tail: str = "hiragana-min"
+    tail: str = "hiragana-hepburn"
     # pure: 単独で構成するもの（data/pure/<名前>.csv）。片仮名など。いつも最低優先度の候補として並行して変換される
-    pure: list[str] = field(default_factory=lambda: ["katakana-min"])
+    pure: list[str] = field(default_factory=lambda: ["katakana-hepburn"])
     # compound: 複合首辞のリスト（data/compound/<名前>.txt。セクション形式）。熟語・活用語・助詞つきの語・首辞となる仮名。左から順に優先される
     compound: list[str] = field(default_factory=lambda: ["default", "jukugo", "verbs", "adjectives"])
     # data/symbols/<名前>.csv

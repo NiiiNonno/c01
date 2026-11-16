@@ -240,8 +240,8 @@ def test_tail_katakana_is_wakan_konkou_kata(hepburn_compiled):
 # ---- 追加字・段階的な絞り込み ----------------------------------------------------
 
 def test_custom_characters_present(interp):
-    assert "々" in cands(interp, "ko", Mode.KANJI)
-    assert "ヶ" in cands(interp, "kh", Mode.KANJI)
+    assert "々" in cands(interp, "ni", Mode.KANJI)
+    assert "ヶ" in cands(interp, "oh", Mode.KANJI)
 
 
 def test_max_split_limits_only_partial_matches(hepburn_compiled):
