@@ -193,16 +193,41 @@ def test_kanji_mode_has_no_kana_candidates(hepburn_compiled):
     assert press(s, "space").error
 
 
-def test_z_selects_kana(s):
-    typed(s, "kanaz")
+def test_muhenkan_narrows_to_kana(s):
+    typed(s, "kana")
+    assert len(s.cands) > 2
+    assert s.handle(Key(name="Muhenkan")).handled and s.narrowed
     assert s.cands == ["かな", "カナ"]
     assert s.handle(Key(char="1")).commit == "カナ"
-    typed(s, "kanaz")
+    assert not s.narrowed  # 確定すると解除される
+    typed(s, "kana")
+    s.handle(Key(name="Muhenkan"))
     assert press(s, "space").commit == "かな"
 
 
-def test_z_katakana_word_with_long_vowel(s):
-    typed(s, "yu-za-z")
+def test_muhenkan_toggles_and_keeps_typing_narrowed(s):
+    typed(s, "ka")
+    s.handle(Key(name="Muhenkan"))
+    typed(s, "na")
+    assert s.buf == "kana" and s.cands == ["かな", "カナ"]  # 絞り込んだまま打ち続けられる
+    s.handle(Key(name="Muhenkan"))
+    assert not s.narrowed and len(s.cands) > 2  # もう一度押すと戻る
+
+
+def test_muhenkan_without_composition_goes_to_app(s):
+    assert not s.handle(Key(name="Muhenkan")).handled
+    assert not s.narrowed
+
+
+def test_z_is_just_a_key_now(s):
+    """z は特別なキーではない。倉頡のコードや、仮名表（ざ行）の一部になるだけ。"""
+    typed(s, "za")
+    assert s.buf == "za" and s.cands[-2:] == ["ざ", "ザ"]
+
+
+def test_muhenkan_katakana_word_with_long_vowel(s):
+    typed(s, "yu-za-")
+    s.handle(Key(name="Muhenkan"))
     assert press(s, "space").commit == "ユーザー"
 
 

@@ -71,6 +71,8 @@ class Config:
     max_split_kanji: int = 3
     # モードを順に切り替えるキー
     mode_keys: list[str] = field(default_factory=lambda: ["ctrl+shift+m"])
+    # 仮名（空首辞と pure）だけに候補を絞るキー（押すたびに切り替わる）。無変換など、名前つきのキー
+    narrow_keys: list[str] = field(default_factory=lambda: ["Muhenkan"])
     # 読み込み時の注意（設定ファイルの項目ではない）
     notes: list[str] = field(default_factory=list, metadata={"internal": True})
 

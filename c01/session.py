@@ -15,6 +15,7 @@ from .tables import Compiled
 NAMED_KEYS = {
     "space", "BackSpace", "Return", "Escape", "Tab",
     "Up", "Down", "Left", "Right", "Page_Up", "Page_Down", "Home", "End", "Delete",
+    "Muhenkan", "Henkan",
 }
 
 
@@ -62,7 +63,9 @@ class Session:
         self.buf = ""
         self.cands: list[str] = []
         self.cursor = 0
+        self.narrowed = False  # 仮名だけに絞り込んでいるか（無変換キーで切り替える）
         self._mode_keys = [parse_key_spec(s) for s in config.mode_keys]
+        self._narrow_keys = [parse_key_spec(s) for s in config.narrow_keys]
 
     # --- 画面に出す状態 ------------------------------------------------
     @property
@@ -80,14 +83,20 @@ class Session:
         self.buf = ""
         self.cands = []
         self.cursor = 0
+        self.narrowed = False
 
     # --- 内部 ----------------------------------------------------------
     def _recompute(self) -> None:
-        self.cands = self.interp.candidates(self.buf, self.mode)
+        if not self.buf:
+            self.narrowed = False
+        self.cands = self.interp.candidates(self.buf, self.mode, self.narrowed)
         self.cursor = 0
 
     def _is_mode_key(self, key: Key) -> bool:
-        for ctrl, alt, shift, sup, last in self._mode_keys:
+        return self._matches(key, self._mode_keys)
+
+    def _matches(self, key: Key, specs) -> bool:
+        for ctrl, alt, shift, sup, last in specs:
             if (ctrl, alt, shift, sup) != (key.ctrl, key.alt, key.shift, key.super):
                 continue
             if key.name and key.name.lower() == last.lower():
@@ -128,6 +137,11 @@ class Session:
         # Ctrl / Alt / Super つきのキーは、アプリのショートカットなのでそのまま渡す
         if key.ctrl or key.alt or key.super:
             return Result(handled=False)
+
+        if self.buf and self._matches(key, self._narrow_keys):
+            self.narrowed = not self.narrowed
+            self._recompute()
+            return Result(handled=True)
 
         if not self.buf:
             return self._handle_empty(key)

@@ -13,8 +13,13 @@ def interp(hepburn_compiled):
     return Interpreter(hepburn_compiled)
 
 
-def cands(interp, buf, mode=Mode.HANWA):
-    return interp.candidates(buf, mode)
+def cands(interp, buf, mode=Mode.HANWA, narrowed=False):
+    return interp.candidates(buf, mode, narrowed)
+
+
+def narrow(interp, buf, mode=Mode.HANWA):
+    """無変換キーで仮名だけに絞った状態。"""
+    return interp.candidates(buf, mode, True)
 
 
 # ---- 仮名の読み取り（尾辞・z の部品） ----------------------------------------
@@ -152,41 +157,41 @@ def test_small_tsu_before_kanji_needs_standalone_entry(tmp_path, monkeypatch):
     assert Interpreter(c).candidates("abltucd", Mode.HANWA)[0] == "真っ当"
 
 
-# ---- z（仮名の選択） ---------------------------------------------------------
+# ---- 無変換キー（仮名だけに絞る） ---------------------------------------------------------
 
-def test_z_gives_hiragana_then_katakana_only(interp):
-    assert cands(interp, "kanaz") == ["かな", "カナ"]
-
-
-def test_z_with_hyphen_is_katakana_only(interp):
-    assert cands(interp, "yu-za-z") == ["ユーザー"]
+def test_narrow_gives_hiragana_then_katakana_only(interp):
+    assert narrow(interp, "kana") == ["かな", "カナ"]
 
 
-def test_z_with_contracted_sound_is_katakana_only(interp):
-    assert cands(interp, "kyaz") == ["キャ"]
+def test_narrow_with_hyphen_is_katakana_only(interp):
+    assert narrow(interp, "yu-za-") == ["ユーザー"]
 
 
-def test_z_alone_or_unreadable_is_empty(interp):
-    assert cands(interp, "z") == []
-    assert cands(interp, "qqz") == []
+def test_narrow_with_contracted_sound_is_katakana_only(interp):
+    assert narrow(interp, "kya") == ["キャ"]
 
 
-def test_z_ignores_heads_and_compounds(interp):
-    """末尾が z なら、倉頡や首辞リストは候補に出ない。"""
-    assert cands(interp, "niz") == ["に", "ニ"]
+def test_narrow_alone_or_unreadable_is_empty(interp):
+    assert narrow(interp, "") == []
+    assert narrow(interp, "qq") == []
+
+
+def test_narrow_ignores_heads_and_compounds(interp):
+    """絞り込み中は、倉頡や首辞リストは候補に出ない。"""
+    assert narrow(interp, "ni") == ["に", "ニ"]
 
 
 def test_hyphen_is_just_a_long_vowel_in_pure(interp):
     """- は特別なキーではなく、片仮名表（pure）の ー。先頭にあっても同じ。"""
     assert cands(interp, "-katakana") == ["ーカタカナ"]
-    assert cands(interp, "katakanaz") == ["かたかな", "カタカナ"]
-    assert cands(interp, "-katakanaz") == ["ーカタカナ"]
+    assert narrow(interp, "katakana") == ["かたかな", "カタカナ"]
+    assert narrow(interp, "-katakana") == ["ーカタカナ"]
 
 
-# ---- pure（単独で構成するもの）は、z なしでも並行して変換される -------------------------
+# ---- pure（単独で構成するもの）は、絞り込みなしでも並行して変換される -------------------------
 
 def test_pure_runs_in_parallel_without_z(interp):
-    """平仮名表で読めず、- を含むので、片仮名だけが候補になる（z は要らない）。"""
+    """平仮名表で読めず、- を含むので、片仮名だけが候補になる（絞り込みは要らない）。"""
     assert cands(interp, "yu-za-") == ["ユーザー"]
     assert cands(interp, "kyaku")[-1] == "キャク"
 
@@ -197,9 +202,9 @@ def test_pure_is_lowest_priority(interp):
     assert len(c) > 2  # 倉頡の候補が先に並ぶ
 
 
-def test_z_only_narrows_the_same_pure_candidates(interp):
-    assert cands(interp, "kanaz") == cands(interp, "kana")[-2:]
-    assert cands(interp, "yu-za-z") == cands(interp, "yu-za-")
+def test_narrow_only_narrows_the_same_pure_candidates(interp):
+    assert narrow(interp, "kana") == cands(interp, "kana")[-2:]
+    assert narrow(interp, "yu-za-") == cands(interp, "yu-za-")
 
 
 def test_no_pure_tables_means_no_pure_candidates():
@@ -212,7 +217,7 @@ def test_no_pure_tables_means_no_pure_candidates():
 
 def test_kanji_mode_has_no_kana(interp):
     assert cands(interp, "giru", Mode.KANJI) == []  # 去る には仮名が入る
-    assert cands(interp, "kanaz", Mode.KANJI) == []
+    assert narrow(interp, "kana", Mode.KANJI) == []
     assert cands(interp, "hdi", Mode.KANJI)[0] == "私"
     assert "あい" not in cands(interp, "ai", Mode.KANJI)
 

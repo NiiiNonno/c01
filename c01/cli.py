@@ -56,8 +56,8 @@ def cmd_compile(args) -> int:
     return 0
 
 
-def _show(interp: Interpreter, mode: Mode, token: str, limit: int) -> None:
-    cands = interp.candidates(token, mode)
+def _show(interp: Interpreter, mode: Mode, token: str, limit: int, narrowed: bool = False) -> None:
+    cands = interp.candidates(token, mode, narrowed)
     if not cands:
         print(f"{token}\t(解釈できません: スペースでエラー音)")
         return
@@ -73,7 +73,7 @@ def cmd_try(args) -> int:
     mode = Mode(cfg.mode)
     if args.keys:
         for tok in " ".join(args.keys).split():
-            _show(interp, mode, tok, args.limit)
+            _show(interp, mode, tok, args.limit, args.narrow)
         return 0
     print(f"モード: {mode.value}。スペースで区切って打鍵列を入れる。空行で終了")
     while True:
@@ -84,7 +84,7 @@ def cmd_try(args) -> int:
         if not line.strip():
             break
         for tok in line.split():
-            _show(interp, mode, tok, args.limit)
+            _show(interp, mode, tok, args.limit, args.narrow)
     return 0
 
 
@@ -121,7 +121,7 @@ def cmd_import_cangjie(args) -> int:
     from .importer import import_cangjie5_txt
 
     dst = Path(args.out) if args.out else user_data_dir() / "head" / f"{args.name}.csv"
-    kept, skipped = import_cangjie5_txt(Path(args.src), dst, keep_z=args.keep_z)
+    kept, skipped = import_cangjie5_txt(Path(args.src), dst)
     print(f"{dst} に {kept} 行を書きました（{skipped} 行は飛ばしました）")
     return 0
 
@@ -135,7 +135,7 @@ def cmd_import_table(args) -> int:
         fmt = "rime" if src.name.endswith(".yaml") else "fcitx"
     dst = Path(args.out) if args.out else user_data_dir() / "head" / f"{args.name or src.name.split('.')[0]}.csv"
     fn = import_rime_dict if fmt == "rime" else import_fcitx_table
-    kept, skipped = fn(src, dst, keep_z=not args.drop_z)
+    kept, skipped = fn(src, dst)
     print(f"{dst} に {kept} 行を書きました（{skipped} 行は飛ばしました）")
     return 0
 
@@ -216,6 +216,7 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("keys", nargs="*", help="打鍵列（スペース区切りで複数）")
     s.add_argument("-m", "--mode", choices=[m.value for m in MODE_ORDER], help="モード（既定は設定のもの）")
     s.add_argument("-t", "--tail", help="尾辞の表の名前（例: katakana-hepburn。既定は設定のもの）")
+    s.add_argument("--narrow", action="store_true", help="仮名（空首辞と pure）だけに絞る（無変換キーを押した状態）")
     s.add_argument("-n", "--limit", type=int, default=12, help="表示する候補の最大数")
     s.set_defaults(func=cmd_try)
 
@@ -233,7 +234,6 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("src", help="Cangjie5.txt のパス")
     s.add_argument("--name", default="cangjie5", help="利用者の表の名前（既定: cangjie5）。data/head/<名前>.csv に出る")
     s.add_argument("--out", help="出力先を直接指定する")
-    s.add_argument("--keep-z", action="store_true", help="z で始まる特殊コードも残す")
     s.set_defaults(func=cmd_import_cangjie)
 
     s = sub.add_parser("import-table", help="rime の dict.yaml / fcitx5 の table を CSV に変換する")
@@ -241,7 +241,6 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--format", choices=["auto", "rime", "fcitx"], default="auto", help="形式（既定: 拡張子で判断）")
     s.add_argument("--name", help="利用者の表の名前（既定: ファイル名の最初の部分）。data/head/<名前>.csv に出る")
     s.add_argument("--out", help="出力先を直接指定する")
-    s.add_argument("--drop-z", action="store_true", help="z を含むコードを除く（残すと、表が z を打鍵に使うので、z での仮名の絞り込みは使えなくなる）")
     s.set_defaults(func=cmd_import_table)
 
     s = sub.add_parser("install-ibus", help="ibus に登録する")

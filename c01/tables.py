@@ -32,7 +32,7 @@ from .config import Config, cache_dir, find_data
 from .kana import has_kana, parse_kana, script_of
 from .sections import SectionError, load_sections
 
-COMPILED_VERSION = 9
+COMPILED_VERSION = 10
 MAX_VARIANTS = 24  # 1つの項目から作る打鍵列の最大数
 
 
@@ -226,8 +226,6 @@ class Compiled:
     symbols: dict[str, str] = field(default_factory=dict)
     preedit_map: dict[str, str] = field(default_factory=dict)
     buffer_chars: frozenset[str] = frozenset()
-    # 仮名だけに絞り込むキー。head の表のコードが z を使っているときは、打鍵を優先して無効（空）にする
-    narrow_key: str = "z"
     warnings: list[str] = field(default_factory=list)
 
     # 読み込み時に計算する（保存しない）
@@ -351,15 +349,13 @@ def compile_tables(cfg: Config) -> Compiled:
         c.preedit_map = load_pairs(files["preedit"])
 
     # 打鍵として受け取る文字: 仮名表と倉頡のコードに現れる文字、z（仮名の選択）、-
-    chars: set[str] = {"-", "z"}
+    chars: set[str] = {"-"}
     for t in (c.tail, *c.pures):
         for k in t:
             chars.update(k)
     for k in c.heads:
         chars.update(k)
     c.buffer_chars = frozenset(chars)
-    if any("z" in code for code in c.heads):
-        c.narrow_key = ""
 
     # 記号テーブルのキーが打鍵に使われる文字と重なる場合は、打鍵を優先する
     for k in list(c.symbols):

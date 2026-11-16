@@ -6121,6 +6121,7 @@
 𪾮,bubhg
 𪾢,bubhu
 𥉰,bubhx
+𲁓,bubhz
 睴,bubjj
 𥋻,bubkc
 𥊶,bubkf
@@ -6442,6 +6443,7 @@
 䁛,buhui
 𭿟,buhuj
 矏,buhus
+𮗙,buhuz
 䀥,buhvd
 繇,buhvf
 眡,buhvi
@@ -10555,6 +10557,7 @@
 𭪟,dayk
 𰗽,dayt
 𣡤,dayv
+𲦌,dazn
 朿,db
 枂,db
 榠,dbac
@@ -38975,11 +38978,15 @@
 冶,imir
 𰒲,imirm
 𭂢,imirp
+𢨋,imirz
 𰃸,imis
 𠗬,imisb
 𠘛,imitc
 𠗷,imivl
 𠘡,imiyd
+𧥑,imizb
+𤒉,imizf
+𤒓,imizf
 𢇛,imj
 𰃵,imj
 𫥀,imjb
@@ -40952,6 +40959,8 @@
 𢋿,iyxf
 𮭴,iyxv
 𲣿,iyyj
+𰒥,izi
+𣀨,izye
 十,j
 𬂛,j
 䥌,jaac
@@ -64520,6 +64529,7 @@
 𡖕,ninuu
 𪚪,ninxu
 𬻑,ninym
+𠄔,ninz
 𢏟,niob
 𮌉,niobo
 𨿮,niog
@@ -66594,6 +66604,8 @@
 𡗌,nnyvg
 㚊,nnyvo
 𲚺,nnywf
+𠄏,nnz
+𫸪,nnz
 久,no
 欠,no
 飞,no
@@ -69184,6 +69196,7 @@
 𬾂,oimy
 𱃣,oimy
 𩚫,oimym
+𠐲,oimz
 今,oin
 𰀿,oin
 𩞧,oinao
@@ -73691,6 +73704,7 @@
 𣬁,oyypt
 𪵔,oyyrf
 𫜈,oyywi
+𰨇,ozmmf
 心,p
 旬,pa
 旨,pa
@@ -79962,6 +79976,7 @@
 𡅜,raur
 𡄊,raut
 𮖄,rauv
+𨙨,rauz
 哏,rav
 𲔲,rav
 𡀾,ravf
@@ -85298,6 +85313,9 @@
 𡂓,ryyb
 𱔉,ryyj
 𲖑,ryyr
+𨞰,rzhpu
+𨛜,rzrau
+𨞠,rztcu
 尸,s
 𡰶,sa
 𫧍,sa
@@ -99726,6 +99744,7 @@
 𥾇,vfnn
 𬘂,vfnnc
 𥾌,vfnnm
+𱹫,vfnnz
 䊻,vfno
 𦇥,vfno
 縃,vfnob
@@ -100847,6 +100866,7 @@
 𡟾,ving
 𡜾,vinn
 𢆳,vinn
+𢆴,vinnz
 𣢄,vino
 𤴠,vinyo
 以,vio
@@ -100928,6 +100948,7 @@
 𢇒,viyn
 𪦃,viyr
 𢇖,viyuu
+𢇖,viyuz
 𡣕,vjac
 𡡮,vjau
 姉,vjb
@@ -110394,6 +110415,7 @@
 𭂖,ximhn
 㦶,ximig
 𠗼,ximih
+𤒓,ximiz
 𰃵,ximj
 𭠋,ximkd
 𢉀,ximlb
@@ -113475,6 +113497,7 @@
 𠄘,xnnqo
 𪜝,xnntm
 𪫅,xnnwf
+𫸪,xnnz
 欠,xno
 𭼿,xnoa
 𬂏,xnob
@@ -126467,6 +126490,7 @@
 𨓥,yniw
 迯,yniy
 𧇒,yniym
+𰲞,yniz
 迅,ynj
 䖛,ynjbf
 𭣙,ynje
@@ -129741,6 +129765,7 @@
 𳑲,yuirm
 𮯍,yuite
 𧇒,yuiym
+𰲞,yuiz
 𪗕,yuj
 𨔲,yujb
 齻,yujbc
@@ -130786,6 +130811,7 @@
 ↘,yyyaw
 ↖,yyyax
 ↙,yyyay
+↑,yyyaz
 △,yyyba
 ▲,yyybb
 ▽,yyybc
@@ -130916,3 +130942,5 @@
 ˊ,yyyym
 ˇ,yyyyn
 ˋ,yyyyo
+𧹂,yzbuc
+𬢆,yzbuu

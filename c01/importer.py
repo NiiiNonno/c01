@@ -16,7 +16,7 @@ from pathlib import Path
 _CODE = re.compile(r"^[a-z]+$")
 
 
-def import_cangjie5_txt(src: Path, dst: Path, keep_z: bool = False) -> tuple[int, int]:
+def import_cangjie5_txt(src: Path, dst: Path) -> tuple[int, int]:
     """(書いた行数, 飛ばした行数) を返す。"""
     kept = skipped = 0
     dst.parent.mkdir(parents=True, exist_ok=True)
@@ -30,9 +30,6 @@ def import_cangjie5_txt(src: Path, dst: Path, keep_z: bool = False) -> tuple[int
                 skipped += 1
                 continue
             text, code = parts[0], parts[1]
-            if "z" in code and not keep_z:
-                skipped += 1  # z で始まる兼容漢字・部首・記号などの特殊コードと、z を含む少数のコード（z は仮名への絞り込みキー）
-                continue
             w.writerow([text, code])
             kept += 1
     return kept, skipped
@@ -57,11 +54,11 @@ def _order(rows: list[tuple[str, str, float]]) -> list[tuple[str, str]]:
     return [(text, code) for code, text in keys]
 
 
-def _ok_code(code: str, keep_z: bool) -> bool:
-    return bool(code) and code.isascii() and (keep_z or "z" not in code)
+def _ok_code(code: str) -> bool:
+    return bool(code) and code.isascii()
 
 
-def import_rime_dict(src: Path, dst: Path, keep_z: bool = True, comment: str = "") -> tuple[int, int]:
+def import_rime_dict(src: Path, dst: Path, comment: str = "") -> tuple[int, int]:
     """rime の *.dict.yaml（text, code, weight の列）から1字の項目だけを取り出す。(書いた行数, 飛ばした行数)"""
     rows: list[tuple[str, str, float]] = []
     skipped = 0
@@ -86,7 +83,7 @@ def import_rime_dict(src: Path, dst: Path, keep_z: bool = True, comment: str = "
             parts = line.split("\t")
             rec = dict(zip(columns, parts))
             text, code = rec.get("text", ""), rec.get("code", "")
-            if len(text) != 1 or not _ok_code(code, keep_z):
+            if len(text) != 1 or not _ok_code(code):
                 skipped += 1
                 continue
             try:
@@ -99,7 +96,7 @@ def import_rime_dict(src: Path, dst: Path, keep_z: bool = True, comment: str = "
     return len(out), skipped
 
 
-def import_fcitx_table(src: Path, dst: Path, keep_z: bool = True, comment: str = "") -> tuple[int, int]:
+def import_fcitx_table(src: Path, dst: Path, comment: str = "") -> tuple[int, int]:
     """fcitx5 の table 形式（[数据] のあとに「コード 文字」）から1字の項目だけを取り出す。"""
     rows: list[tuple[str, str, float]] = []
     skipped = 0
@@ -117,7 +114,7 @@ def import_fcitx_table(src: Path, dst: Path, keep_z: bool = True, comment: str =
                 skipped += 1
                 continue
             code, text = parts[0], parts[1]
-            if len(text) != 1 or not _ok_code(code, keep_z):
+            if len(text) != 1 or not _ok_code(code):
                 skipped += 1
                 continue
             rows.append((text, code, 0.0))  # 表の順がそのまま優先順位

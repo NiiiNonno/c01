@@ -11,7 +11,7 @@ import types
 
 import pytest
 
-KEYVALS = {"space": 0x20, "Return": 0xFF0D, "BackSpace": 0xFF08, "Escape": 0xFF1B, "Up": 0xFF52, "Down": 0xFF54, "Prior": 0xFF55}
+KEYVALS = {"space": 0x20, "Return": 0xFF0D, "BackSpace": 0xFF08, "Escape": 0xFF1B, "Up": 0xFF52, "Down": 0xFF54, "Prior": 0xFF55, "Muhenkan": 0xFF22}
 NAMES = {v: k for k, v in KEYVALS.items()}
 
 
@@ -219,8 +219,9 @@ def test_mode_property_cycles_mode(engine):
     assert engine.table is None  # 漢字のみでは 去る（仮名を含む）は出ない
 
 
-def test_z_selects_kana_in_engine(engine):
-    type_keys(engine, "kanaz")
+def test_muhenkan_selects_kana_in_engine(engine):
+    type_keys(engine, "kana")
+    assert press(engine, "Muhenkan") is True
     assert engine.table.cands == ["かな", "カナ"]
     press(engine, "space")
     assert engine.committed == ["かな"]

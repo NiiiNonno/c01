@@ -11,7 +11,7 @@
 そのあとに、空首辞（尾辞だけ）、そして pure（単独で構成するもの。片仮名など）が、最も低い優先度で並ぶ。
 pure は、他の解釈と並行して、いつも変換される。
 
-末尾が z の打鍵列は、z を外した残りについて、空首辞と pure だけに候補を絞る。
+絞り込み（narrowed）のときは、空首辞と pure だけに候補を絞る。キーは無変換（設定の narrow_keys）。
 """
 
 from __future__ import annotations
@@ -23,7 +23,6 @@ from .tables import Compiled
 
 __all__ = ["Mode", "MODE_ORDER", "MODE_LABELS", "Interpreter", "parse_kana"]
 
-# 末尾に z を付けると、仮名（空首辞と pure）だけに候補を絞る。head の表が z を打鍵に使うときは無効（Compiled.narrow_key）
 
 
 class Mode(str, Enum):
@@ -46,17 +45,13 @@ class Interpreter:
         self.c = compiled
         self.max_split_kanji = max_split_kanji
 
-    def candidates(self, buf: str, mode: Mode) -> list[str]:
+    def candidates(self, buf: str, mode: Mode, narrowed: bool = False) -> list[str]:
+        """narrowed が真なら、仮名（空首辞と pure）だけに絞る（無変換キーで切り替える）。"""
         if not buf or mode is Mode.DIRECT:
             return []
         c = self.c
 
-        # 末尾の z は、仮名（空首辞と pure）だけに絞り込む合図
-        nk = c.narrow_key
-        narrowed = bool(nk) and buf.endswith(nk)
-        base = buf[:-1] if narrowed else buf
-        if not base:
-            return []
+        base = buf
 
         kanji_only = mode is Mode.KANJI
         if narrowed and kanji_only:

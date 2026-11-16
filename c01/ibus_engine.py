@@ -46,6 +46,7 @@ KEYNAME_ALIASES = {
 SESSION_KEYNAMES = {
     "space", "BackSpace", "Return", "Escape", "Tab",
     "Up", "Down", "Left", "Right", "Page_Up", "Page_Down", "Home", "End", "Delete",
+    "Muhenkan", "Henkan",
 }
 
 
@@ -216,7 +217,7 @@ def main(argv: list[str] | None = None) -> int:
             t.append_attribute(IBus.AttrType.UNDERLINE, IBus.AttrUnderline.SINGLE, 0, len(pre))
             self.update_preedit_text(t, len(pre), True)
 
-            self.update_auxiliary_text(self._text(f"[{self._mode_label()}] {len(s.cands)}件"), bool(s.cands))
+            self.update_auxiliary_text(self._text(f"[{self._mode_label()}]{' 仮名' if s.narrowed else ''} {len(s.cands)}件"), bool(s.cands))
             if not s.cands:
                 self.hide_lookup_table()
                 return
