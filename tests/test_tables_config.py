@@ -3,6 +3,7 @@ from __future__ import annotations
 import pytest
 
 from c01.config import Config, ConfigError, load_config
+from c01.core import Interpreter, Mode
 from c01.importer import import_cangjie5_txt
 from c01.sections import SectionError, load_sections
 from c01.tables import (
@@ -269,3 +270,69 @@ def test_import_cangjie5_txt(tmp_path):
     assert t == {"a": ["日", "曰"], "oiar": ["倉"]}
     kept_z, _ = import_cangjie5_txt(src, tmp_path / "z.csv", keep_z=True)
     assert kept_z == 4
+
+
+# ---- 五筆・嘸蝦米・大易 などの取り込み ---------------------------------------------
+
+def test_import_rime_dict_keeps_single_chars_by_weight(tmp_path):
+    from c01.importer import import_rime_dict
+
+    src = tmp_path / "w.dict.yaml"
+    src.write_text(
+        "---\nname: w\ncolumns:\n  - text\n  - code\n  - weight\n  - stem\n...\n"
+        "式\taa\t10\n寸\taa\t30\n#工\taa\t99\n真っ当\taa\t5\n日本\tjb\t5\n鑫\taaa\t1\n只\tzz\t1\n",
+        encoding="utf-8",
+    )
+    dst = tmp_path / "w.csv"
+    kept, skipped = import_rime_dict(src, dst, keep_z=False)
+    assert (kept, skipped) == (3, 3)  # 詞2つと z を含むコードを飛ばす（# の行は数えない）
+    rows = [l for l in dst.read_text(encoding="utf-8").splitlines() if not l.startswith("#")]
+    assert rows == ["寸,aa", "式,aa", "鑫,aaa"]  # 重みの大きい順
+
+
+def test_import_fcitx_table_keeps_single_chars_in_table_order(tmp_path):
+    from c01.importer import import_fcitx_table
+
+    src = tmp_path / "t.txt"
+    src.write_text("[Hints]\nx=1\n[数据]\n,. 世\n,. 日\nab 日本\nzz 乙\nac 山\n", encoding="utf-8")
+    dst = tmp_path / "t.csv"
+    kept, skipped = import_fcitx_table(src, dst, keep_z=False)
+    assert (kept, skipped) == (3, 2)
+    import csv
+
+    rows = [r for r in csv.reader(dst.read_text(encoding="utf-8").splitlines()) if r and not r[0].startswith("#")]
+    assert rows == [["世", ",."], ["日", ",."], ["山", "ac"]]  # 記号を含むコードもそのまま残る
+
+
+def test_bundled_wubi86_loads():
+    c = compile_tables(Config(head=["wubi86"]))
+    it = Interpreter(c)
+    assert it.candidates("q", Mode.KANJI)[0] == "我"
+    assert it.candidates("tcy", Mode.KANJI)[0] == "私"
+
+
+def test_bundled_dayi3_loads():
+    c = compile_tables(Config(head=["dayi3"], symbols="ascii"))
+    assert {"&", ",", "1"} <= c.buffer_chars  # 数字・記号も打鍵になる
+    it = Interpreter(c)
+    assert it.candidates("&1", Mode.KANJI)[0] == "言"
+
+
+def test_import_keeps_z_codes_by_default(tmp_path):
+    from c01.importer import import_fcitx_table
+
+    src = tmp_path / "t.txt"
+    src.write_text("[Data]\nzz 乙\nab 日\n", encoding="utf-8")
+    kept, _ = import_fcitx_table(src, tmp_path / "t.csv")
+    assert kept == 2
+
+
+def test_narrowing_key_is_disabled_when_the_table_uses_z():
+    dayi = compile_tables(Config(head=["dayi3"], symbols="ascii"))  # 大易は z を打鍵に使う
+    assert dayi.narrow_key == ""
+    assert "z" in dayi.buffer_chars
+    wubi = compile_tables(Config(head=["wubi86"]))  # 同梱の五筆は z を含むコードを除いてある
+    assert wubi.narrow_key == "z"
+    assert Interpreter(wubi).candidates("kanaz", Mode.HANWA) == ["かな", "カナ"]
+    # 大易では末尾の z は絞り込みにならず、コードの一部として読まれる
+    assert Interpreter(dayi).candidates("&z", Mode.KANJI)[0] == "心"

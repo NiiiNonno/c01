@@ -127,9 +127,32 @@ ini に似た形式です。`[名前]` で**語群**を定義し、`[!名前]` �
 
 ### 倉頡データ
 
-`c01/data/head/cangjie5.csv` は [Jackchows/Cangjie5](https://github.com/Jackchows/Cangjie5)（MIT License、`LICENSE-Cangjie5.txt`）の `Cangjie5.txt` を `c01 import-cangjie` で変換したものです。`z` で始まる特殊コードは除いてあります。
+`c01/data/head/cangjie5.csv` は [Jackchows/Cangjie5](https://github.com/Jackchows/Cangjie5)（MIT License、`LICENSE-Cangjie5.txt`）の `Cangjie5.txt` を `c01 import-cangjie` で変換したものです。`z` を含むコード（`z` で始まる特殊コードと、`z` を含む少数のコード）は除いてあります（`z` は仮名への絞り込みキーなので）。
 
 `head/custom.csv` は、Cangjie5 に無い `々`・`ヶ` を足す追加字です。**コード（`ko`、`kh`）は仮のもの**なので、好きなコードに直してください。
+
+### ほかの入力方式（五筆字形・嘸蝦米・大易）
+
+`head` には、倉頡のほかの字形入力方式の表も選べます。`config.toml` で `head = ["wubi86"]` のようにします（倉頡の表とは混ぜないでください。同じコードに別の字が入ります）。
+
+| 方式 | 表 | 同梱 |
+|---|---|---|
+| 五筆字形（86版） | `head/wubi86.csv` | する。[rime/rime-wubi](https://github.com/rime/rime-wubi) の `wubi86.dict.yaml`（LGPL-3.0、`LICENSE-rime-wubi.txt`）から、1字の項目だけを変換した |
+| 嘸蝦米 | `head/boshiamy.csv` | しない（独自のライセンス）。下の `c01 import-table` で、自分で変換する |
+| 大易（3碼版） | `head/dayi3.csv` | する。[bruce-awareit/fcitx5-table-dayi3](https://github.com/bruce-awareit/fcitx5-table-dayi3) の `dayi3.txt`（太易資訊公司の許諾つき。`LICENSE-dayi3.txt`）から、1字の項目だけを変換した。コードは変えていない |
+
+自分で表を変換するには、`c01 import-table` を使います。形式は拡張子で判断します（`.yaml` は rime の dict.yaml、それ以外は fcitx5 の table 形式）。
+
+```
+c01 import-table wubi86.dict.yaml                 # → ~/.local/share/c01/head/wubi86.csv
+c01 import-table boshiamy.txt                     # fcitx5-table-extra の tables/boshiamy.txt
+c01 import-table dayi3.txt --name dayi3          # 同梱のものを作り直すとき
+```
+
+- 熟語（2字以上の項目）は取り込みません。熟語は `compound` で書きます。
+- `z` を含むコードも、数字や記号と同じく、**表にあれば残します**（既定）。その表のあいだは `z` が打鍵になるので、末尾の `z` による仮名の絞り込みは無効になります（`c01 try` や候補には出ません）。`z` の絞り込みを残したいときは `--drop-z` で `z` を含むコードを除きます。同梱の `wubi86.csv` は、`z`（学習キー）を含む行を除いてあるので、絞り込みが使えます。倉頡も、`z` を含むコードを除いてあるので使えます。
+- 同じコードの字は、rime の表なら重みの大きい順、fcitx5 の表なら表の順です。
+- 表のコードに数字や記号（大易の数字・`,` `.` `/` `;`、嘸蝦米の `,` `.` `'` `[` `]`）があるときは、**その表のあいだだけ**、それらのキーを打鍵として扱います。数字キーでの候補の選択はできなくなる（矢印とスペース、PageUp/PageDown で選ぶ）ほか、記号表の同じキーは無視されます（`c01 compile` の警告に出ます）。
 
 ## 入れ方（Ubuntu 24.04）
 

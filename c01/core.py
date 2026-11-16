@@ -23,7 +23,7 @@ from .tables import Compiled
 
 __all__ = ["Mode", "MODE_ORDER", "MODE_LABELS", "Interpreter", "parse_kana"]
 
-NARROW_KEY = "z"  # 末尾に付けると、仮名（空首辞と pure）だけに候補を絞るキー
+# 末尾に z を付けると、仮名（空首辞と pure）だけに候補を絞る。head の表が z を打鍵に使うときは無効（Compiled.narrow_key）
 
 
 class Mode(str, Enum):
@@ -52,7 +52,8 @@ class Interpreter:
         c = self.c
 
         # 末尾の z は、仮名（空首辞と pure）だけに絞り込む合図
-        narrowed = buf.endswith(NARROW_KEY)
+        nk = c.narrow_key
+        narrowed = bool(nk) and buf.endswith(nk)
         base = buf[:-1] if narrowed else buf
         if not base:
             return []

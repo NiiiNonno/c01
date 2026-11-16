@@ -139,7 +139,7 @@ class Session:
             return Result(handled=False)
         if ch == " ":
             return Result(handled=False)  # ふつうの空白はアプリに任せる
-        if ch in self.c.buffer_chars and not key.shift:
+        if ch in self.c.buffer_chars and (not key.shift or not ch.isalpha()):
             self.buf = ch
             self._recompute()
             return Result(handled=True)
@@ -156,7 +156,7 @@ class Session:
                 return self._commit_index(self.cursor)
             return self._error()
 
-        if ch.isdigit() and len(ch) == 1 and ch.isascii():
+        if ch.isdigit() and len(ch) == 1 and ch.isascii() and ch not in self.c.buffer_chars:  # 表が数字を打鍵に使うなら、選択には使わない
             idx = self.page_start + int(ch)
             if idx < n:
                 return self._commit_index(idx)
@@ -197,7 +197,7 @@ class Session:
         if name in ("Left", "Right", "Home", "End", "Tab", "Delete"):
             return Result(handled=True)  # いまは何もしない（キーを食べるだけ）
 
-        if ch and ch in self.c.buffer_chars and not key.shift:
+        if ch and ch in self.c.buffer_chars and (not key.shift or not ch.isalpha()):
             self.buf += ch
             self._recompute()
             return Result(handled=True)

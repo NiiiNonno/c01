@@ -5,6 +5,7 @@
   c01 list               選べる表の一覧
   c01 kana [FILE...]     テキストの平仮名を片仮名に変える（-r で逆）
   c01 import-cangjie F   Cangjie5*.txt を C01 の CSV に変換する
+  c01 import-table F     rime の dict.yaml / fcitx5 の table（五筆・嘸蝦米・大易など）を CSV に変換する
   c01 install-ibus       ibus に C01 を登録する
 """
 
@@ -125,6 +126,20 @@ def cmd_import_cangjie(args) -> int:
     return 0
 
 
+def cmd_import_table(args) -> int:
+    from .importer import import_fcitx_table, import_rime_dict
+
+    src = Path(args.src)
+    fmt = args.format
+    if fmt == "auto":
+        fmt = "rime" if src.name.endswith(".yaml") else "fcitx"
+    dst = Path(args.out) if args.out else user_data_dir() / "head" / f"{args.name or src.name.split('.')[0]}.csv"
+    fn = import_rime_dict if fmt == "rime" else import_fcitx_table
+    kept, skipped = fn(src, dst, keep_z=not args.drop_z)
+    print(f"{dst} に {kept} 行を書きました（{skipped} 行は飛ばしました）")
+    return 0
+
+
 COMPONENT_XML = """<?xml version="1.0" encoding="utf-8"?>
 <component>
   <name>org.freedesktop.IBus.C01</name>
@@ -220,6 +235,14 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("--out", help="出力先を直接指定する")
     s.add_argument("--keep-z", action="store_true", help="z で始まる特殊コードも残す")
     s.set_defaults(func=cmd_import_cangjie)
+
+    s = sub.add_parser("import-table", help="rime の dict.yaml / fcitx5 の table を CSV に変換する")
+    s.add_argument("src", help="wubi86.dict.yaml や boshiamy.txt などのパス")
+    s.add_argument("--format", choices=["auto", "rime", "fcitx"], default="auto", help="形式（既定: 拡張子で判断）")
+    s.add_argument("--name", help="利用者の表の名前（既定: ファイル名の最初の部分）。data/head/<名前>.csv に出る")
+    s.add_argument("--out", help="出力先を直接指定する")
+    s.add_argument("--drop-z", action="store_true", help="z を含むコードを除く（残すと、表が z を打鍵に使うので、z での仮名の絞り込みは使えなくなる）")
+    s.set_defaults(func=cmd_import_table)
 
     s = sub.add_parser("install-ibus", help="ibus に登録する")
     s.add_argument("--user", action="store_true", help="~/.local/share/ibus/component に入れる（ibus が読まない場合が多い）")

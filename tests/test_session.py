@@ -229,3 +229,27 @@ def test_select_index(s):
     assert s.select_index(1).commit == "夕"
     typed(s, "ni")
     assert s.select_index(99).error
+
+
+def test_digit_is_a_key_when_the_head_table_uses_digits(hepburn_compiled):
+    """大易のように数字を打鍵に使う表では、数字は候補の選択ではなく打鍵になる。"""
+    import dataclasses
+
+    c = dataclasses.replace(hepburn_compiled, heads={**hepburn_compiled.heads, "1a": ("甲",)},
+                            buffer_chars=hepburn_compiled.buffer_chars | {"1"})
+    s = make(c)
+    typed(s, "1")
+    assert s.buf == "1"
+    typed(s, "a")
+    assert s.cands[0] == "甲"
+
+
+def test_shifted_symbol_is_a_key_when_the_table_uses_it(hepburn_compiled):
+    import dataclasses
+
+    c = dataclasses.replace(hepburn_compiled, heads={**hepburn_compiled.heads, "&1": ("言",)},
+                            buffer_chars=hepburn_compiled.buffer_chars | {"&", "1"})
+    s = make(c)
+    assert s.handle(Key(char="&", shift=True)).handled
+    typed(s, "1")
+    assert s.buf == "&1" and s.cands[0] == "言"
