@@ -69,7 +69,7 @@ def test_symbol_keys_overlapping_input_keys_are_dropped(hepburn_compiled):
 def test_bundled_compound_lists_compile_without_warnings(hepburn_compiled):
     assert hepburn_compiled.warnings == []
     texts = {e[0] for entries in hepburn_compiled.compound.values() for e in entries}
-    assert {"倉頡", "去る", "去っ", "真ん中", "ラ行", "その他", "による", "によって"} <= texts
+    assert {"倉頡", "去る", "去っ", "真ん中", "ラ行", "その他", "による", "によっ"} <= texts
 
 
 # ---- セクション形式 ------------------------------------------------------
@@ -186,7 +186,7 @@ def test_compound_list_change_invalidates_cache(tmp_path, monkeypatch):
 
 def test_user_table_overrides_bundled(tmp_path, monkeypatch):
     monkeypatch.setenv("C01_DATA_DIR", str(tmp_path))
-    write_csv(tmp_path / "head/custom.csv", [("々", "xyz")])  # 同梱の custom.csv を置き換える
+    write_csv(tmp_path / "head/cangjie-supplement.csv", [("々", "xyz")])  # 同梱の custom.csv を置き換える
     c = compile_tables(Config())
     assert c.heads["xyz"] == ("々",)
     assert "々" not in c.heads.get("ni", ())  # 同梱の割り当ては使われない
