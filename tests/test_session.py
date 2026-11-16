@@ -64,14 +64,14 @@ def test_digit_out_of_range_is_error(s):
 
 
 def test_space_without_interpretation_is_error_and_inputs_nothing(s):
-    typed(s, "aq")
+    typed(s, "ax")
     r = press(s, "space")
     assert r.error and r.handled and r.commit == ""
-    assert s.buf == "aq"
+    assert s.buf == "ax"
 
 
 def test_error_on_digit_when_uninterpretable(s):
-    typed(s, "aq")
+    typed(s, "ax")
     r = s.handle(Key(char="1"))
     assert r.error and r.commit == ""
 
@@ -83,7 +83,7 @@ def test_symbol_commits_first_candidate_then_adds_symbol(s):
 
 
 def test_symbol_without_interpretation_is_error(s):
-    typed(s, "aq")
+    typed(s, "ax")
     r = s.handle(Key(char=","))
     assert r.error and r.commit == ""
 
@@ -139,19 +139,21 @@ def test_arrow_wraps_around(s):
 
 def test_paging(hepburn_compiled):
     s = make(hepburn_compiled, page_size=2)
-    typed(s, "giru")  # ['去る', '坮う', '圹る', '圡る', '土いる', 'ぎる', 'ギル']
-    assert len(s.cands) == 7
+    typed(s, "giru")  # ['去る', '坮う', ...（首辞の数の順）…, 'ぎる', 'ギル']
+    n = len(s.cands)
+    assert n > 6
     press(s, "Page_Down")
     assert s.cursor == 2 and s.page_start == 2
-    press(s, "Page_Down")
-    press(s, "Page_Down")
-    assert s.page_start == 6  # 最後のページ（1件だけ）
+    for _ in range(((n - 1) // 2) - 1):
+        press(s, "Page_Down")
+    assert s.page_start == ((n - 1) // 2) * 2  # 最後のページ
     press(s, "Page_Down")  # 最後のページの次は先頭へ
     assert s.cursor == 0
     press(s, "Page_Up")  # 先頭の前は最後のページへ
-    assert s.page_start == 6
+    last = ((n - 1) // 2) * 2
+    assert s.page_start == last
     press(s, "Page_Up")
-    assert s.page_start == 4
+    assert s.page_start == last - 2
 
 
 def test_digit_uses_current_page(hepburn_compiled):
@@ -189,6 +191,8 @@ def test_mode_key_cycles_and_clears(hepburn_compiled):
 def test_kanji_mode_has_no_kana_candidates(hepburn_compiled):
     s = make(hepburn_compiled, Mode.KANJI)
     typed(s, "giru")
+    assert "去る" not in s.cands and not {"ぎる", "ギル"} & set(s.cands)
+    typed(s, "z")
     assert s.cands == []
     assert press(s, "space").error
 
@@ -278,3 +282,15 @@ def test_shifted_symbol_is_a_key_when_the_table_uses_it(hepburn_compiled):
     assert s.handle(Key(char="&", shift=True)).handled
     typed(s, "1")
     assert s.buf == "&1" and s.cands[0] == "言"
+
+
+def test_boundary_key_cannot_start_composition(s):
+    assert not s.handle(Key(char="'")).handled
+    assert s.buf == ""
+
+
+def test_boundary_key_is_added_while_composing(s):
+    typed(s, "a")
+    assert s.handle(Key(char="'")).handled
+    typed(s, "dm")
+    assert s.buf == "a'dm" and s.cands[0] == "日本"

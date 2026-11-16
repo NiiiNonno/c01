@@ -23,6 +23,9 @@ from .tables import Compiled
 
 __all__ = ["Mode", "MODE_ORDER", "MODE_LABELS", "Interpreter", "parse_kana"]
 
+BOUNDARY_KEY = "'"  # 首辞の切れ目を明示するキー（首辞はこれをまたげない）
+MAX_HEADS = 6  # 1つのストロークに並べる首辞の最大数
+MAX_CANDIDATES = 200  # 首辞による候補の最大数
 
 
 class Mode(str, Enum):
@@ -44,6 +47,9 @@ class Interpreter:
     def __init__(self, compiled: Compiled, max_split_kanji: int = 3):
         self.c = compiled
         self.max_split_kanji = max_split_kanji
+        self.head_max = max(
+            (len(k) for k in (*compiled.heads, *compiled.compound)), default=0
+        )
 
     def candidates(self, buf: str, mode: Mode, narrowed: bool = False) -> list[str]:
         """narrowed が真なら、仮名（空首辞と pure）だけに絞る（無変換キーで切り替える）。"""
@@ -52,6 +58,8 @@ class Interpreter:
         c = self.c
 
         base = buf
+        if base.startswith(BOUNDARY_KEY):
+            return []
 
         kanji_only = mode is Mode.KANJI
         if narrowed and kanji_only:
@@ -73,26 +81,17 @@ class Interpreter:
                 return None
             return parse_kana(tail, tmax, rest)
 
+        def tail_from(pushback: str, i: int) -> str | None:
+            """位置 i から後ろ（pushback を先頭に戻したもの）を、尾辞として読む。"""
+            if not pushback:
+                while i < n and base[i] == BOUNDARY_KEY:
+                    i += 1
+            return tail_of(pushback + base[i:])
+
         if not narrowed:
-            for L in range(n, 0, -1):
-                stroke = base[:L]
-                # 複合首辞（熟語・送り仮名・首辞となる仮名）
-                for text, pushback, has_kana in c.compound.get(stroke, ()):
-                    if kanji_only and has_kana:
-                        continue
-                    t = tail_of(pushback + base[L:])
-                    if t is not None:
-                        add(text + t)
-                # 首辞の字（倉頡など）。尾辞が続く場合は、1つの長さにつき出す字の数を絞る
-                taken = 0
-                for ch in c.heads.get(stroke, ()):
-                    t = tail_of(base[L:])
-                    if t is None:
-                        break
-                    add(ch + t)
-                    taken += 1
-                    if L < n and taken >= self.max_split_kanji:
-                        break
+            out_heads = self._head_candidates(base, tail_from, kanji_only)
+            for text in out_heads:
+                add(text)
 
         if not kanji_only:
             # 空の首辞（尾辞だけ）
@@ -105,3 +104,95 @@ class Interpreter:
                 if p:
                     add(p)
         return out
+
+    def _head_candidates(self, s: str, tail_from, kanji_only: bool) -> list[str]:
+        """首辞+ 尾辞? として読めるものを、首辞の数が少ない順に出す（同じ数なら貪欲＝前から長い順）。
+
+        BOUNDARY_KEY（'）は、首辞の切れ目を明示する。首辞は ' をまたげない。
+        """
+        c = self.c
+        n = len(s)
+        hmax = self.head_max
+        cap = self.max_split_kanji
+
+        # exact(i, r): 位置 i 以降を、ちょうど r 個の首辞（と、あれば尾辞）で読めるか
+        memo: dict[tuple[int, int], bool] = {}
+
+        def steps(i: int):
+            """位置 i で首辞を1つ取る選択肢: (長さ, 種類, 出力, 残す入力, あとに首辞を続けられるか)。長い順、同じ長さなら compound が先。"""
+            for L in range(min(hmax, n - i), 0, -1):
+                stroke = s[i : i + L]
+                for text, pb, has_kana, cont in c.compound.get(stroke, ()):
+                    if kanji_only and has_kana:
+                        continue
+                    yield L, "compound", text, pb, cont
+                for ch in c.heads.get(stroke, ()):
+                    yield L, "head", ch, "", True
+
+        def exact(i: int, r: int) -> bool:
+            key = (i, r)
+            if key in memo:
+                return memo[key]
+            res = False
+            if i < n and s[i] == BOUNDARY_KEY:
+                res = exact(i + 1, r)
+            elif r == 0:
+                res = tail_from("", i) is not None
+            else:
+                seen_stroke: set[tuple[int, str]] = set()
+                for L, kind, text, pb, cont in steps(i):
+                    if not cont and r != 1:
+                        continue  # 首辞が続けられない compound は、最後の首辞にしか使えない
+                    if pb:
+                        if r == 1 and tail_from(pb, i + L) is not None:
+                            res = True
+                            break
+                    elif (L, kind) not in seen_stroke:
+                        seen_stroke.add((L, kind))
+                        if exact(i + L, r - 1):
+                            res = True
+                            break
+            memo[key] = res
+            return res
+
+        results: list[str] = []
+
+        def walk(i: int, r: int, acc: str):
+            if i < n and s[i] == BOUNDARY_KEY:
+                yield from walk(i + 1, r, acc)
+                return
+            taken: dict[tuple[int, str], int] = {}
+            for L, kind, text, pb, cont in steps(i):
+                j = i + L
+                if not cont and r != 1:
+                    continue
+                if pb:
+                    if r != 1:
+                        continue
+                    t = tail_from(pb, j)
+                    if t is not None:
+                        yield acc + text + t
+                    continue
+                if not exact(j, r - 1):
+                    continue
+                whole = i == 0 and j == n and r == 1
+                if kind == "head" and not whole:
+                    k = taken.get((L, kind), 0)
+                    if k >= cap:
+                        continue
+                    taken[(L, kind)] = k + 1
+                if r == 1:
+                    t = tail_from("", j)
+                    if t is not None:
+                        yield acc + text + t
+                else:
+                    yield from walk(j, r - 1, acc + text)
+
+        for r in range(1, MAX_HEADS + 1):
+            if not exact(0, r):
+                continue
+            for text in walk(0, r, ""):
+                results.append(text)
+                if len(results) >= MAX_CANDIDATES:
+                    return results
+        return results

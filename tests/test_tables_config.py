@@ -83,7 +83,7 @@ def _sec(tmp_path, body):
 def test_section_basic(tmp_path):
     items = _sec(tmp_path, "; 注釈\n[甲]\n日\n木\n[助詞]\nは\nが\n[く]\n()\nか\nき\n"
                  "[!A]\n(甲)(助詞)\n必ず\n[!B]\n咲(く)\n")
-    assert [(l, t) for _, l, t in items] == [
+    assert [(l, t) for _, l, t, _ in items] == [
         ("A", "日は"), ("A", "日が"), ("A", "木は"), ("A", "木が"), ("A", "必ず"),
         ("B", "咲"), ("B", "咲か"), ("B", "咲き"),
     ]
@@ -91,7 +91,7 @@ def test_section_basic(tmp_path):
 
 def test_section_nesting_and_predefined(tmp_path):
     items = _sec(tmp_path, "[a]\nい\n[b]\n(a)\nう\n[!X]\n(OPEN)(b)(CLOSE)\n")
-    assert [t for _, _, t in items] == ["(い)", "(う)"]
+    assert [t for _, _, t, _ in items] == ["(い)", "(う)"]
 
 
 @pytest.mark.parametrize(

@@ -153,7 +153,7 @@ class Session:
             return Result(handled=False)
         if ch == " ":
             return Result(handled=False)  # ふつうの空白はアプリに任せる
-        if ch in self.c.buffer_chars and (not key.shift or not ch.isalpha()):
+        if ch in self.c.buffer_chars and ch != "'" and (not key.shift or not ch.isalpha()):  # ' は首辞のあとにだけ打てる
             self.buf = ch
             self._recompute()
             return Result(handled=True)
