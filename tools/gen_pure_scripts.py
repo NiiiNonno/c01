@@ -12,11 +12,13 @@ from __future__ import annotations
 import csv
 from pathlib import Path
 
-OUT = Path(__file__).resolve().parent.parent / "c01" / "data" / "pure"
+DATA = Path(__file__).resolve().parent.parent / "c01" / "data"
+OUT = DATA / "pure"
+OUT_TAIL = DATA / "tail"
 
 
-def write(name: str, header: list[str], rows: list[tuple[str, str, str]]) -> None:
-    with open(OUT / name, "w", encoding="utf-8", newline="") as f:
+def write(name: str, header: list[str], rows: list[tuple[str, str, str]], where: Path = OUT) -> None:
+    with open(where / name, "w", encoding="utf-8", newline="") as f:
         for h in header:
             f.write(f"# {h}\n")
         w = csv.writer(f, lineterminator="\n")
@@ -26,7 +28,7 @@ def write(name: str, header: list[str], rows: list[tuple[str, str, str]]) -> Non
                 raise SystemExit(f"{name}: 入力 {key!r} が重複")
             seen.add(key)
             w.writerow([key, out, nxt] if nxt else [key, out])
-    print(f"{len(rows)} 件 → {OUT / name}")
+    print(f"{len(rows)} 件 → {where / name}")
 
 
 # ---- ハングル（国語のローマ字表記法 ＝ 文字ごとの翻字） ----------------------------------
@@ -111,7 +113,7 @@ COMPAT_CONS = "ㄱㄲㄴㄷㄸㄹㅁㅂㅃㅅㅆㅇㅈㅉㅊㅋㅌㅍㅎ"  # 頭
 COMPAT_VOWS = "ㅏㅐㅑㅒㅓㅔㅕㅖㅗㅘㅙㅚㅛㅜㅝㅞㅟㅠㅡㅢㅣ"  # 母音の順
 
 
-def dubeolsik_rows() -> list[tuple[str, str, str]]:
+def dubeolsik_rows(standalone: bool = True) -> list[tuple[str, str, str]]:
     rows: list[tuple[str, str, str]] = []
     finals = dict(D_FINALS)
     for ik, i in D_INITIALS:
@@ -125,11 +127,12 @@ def dubeolsik_rows() -> list[tuple[str, str, str]]:
                 out = syl(i, v, finals[head]) if head else syl(i, v, 0)
                 for nv in D_VOWEL_KEYS:
                     rows.append((base + fk + nv, out, last + nv))
-    # 単独の子音・母音（組み立てられなかったものは、互換字母のまま）
-    for ik, i in D_INITIALS:
-        rows.append((ik, COMPAT_CONS[i], ""))
-    for vk, v in D_VOWELS:
-        rows.append((vk, COMPAT_VOWS[v], ""))
+    if standalone:
+        # 単独の子音・母音（組み立てられなかったものは、互換字母のまま）
+        for ik, i in D_INITIALS:
+            rows.append((ik, COMPAT_CONS[i], ""))
+        for vk, v in D_VOWELS:
+            rows.append((vk, COMPAT_VOWS[v], ""))
     return rows
 
 
@@ -180,7 +183,7 @@ def ainu_rows() -> list[tuple[str, str, str]]:
 
 def main() -> None:
     write(
-        "hangul.csv",
+        "hangul-romaja.csv",
         [
             "pure 用のハングル表。国語のローマ字表記法（文字ごとの翻字）で、音節を直接打つ。入力,出力,出力後に残す入力",
             "頭 g kk n d tt r m b pp s ss (なし) j jj ch k t p h / 母音 a ae ya yae eo e yeo ye o wa wae oe yo u wo we wi yu eu ui i",
@@ -201,6 +204,19 @@ def main() -> None:
             "tools/gen_pure_scripts.py で作った。手で直さず、作り直すこと。",
         ],
         dubeolsik_rows(),
+    )
+    # 尾辞（tail）用は、首辞のあとに単独の字母が付いても意味がないので、互換字母の項目を持たない
+    write(
+        "hangul-dubeolsik.csv",
+        [
+            "tail 用のハングル表（두벌식 ＝ 2ボル式の配列）。キーを打つとおりに音節ができる。入力,出力,出力後に残す入力",
+            "子音 q=ㅂ w=ㅈ e=ㄷ r=ㄱ t=ㅅ a=ㅁ s=ㄴ d=ㅇ f=ㄹ g=ㅎ z=ㅋ x=ㅌ c=ㅊ v=ㅍ / Shift: Q=ㅃ W=ㅉ E=ㄸ R=ㄲ T=ㅆ",
+            "母音 y=ㅛ u=ㅕ i=ㅑ o=ㅐ p=ㅔ h=ㅗ j=ㅓ k=ㅏ l=ㅣ b=ㅠ n=ㅜ m=ㅡ / Shift: O=ㅒ P=ㅖ / ㅘ=hk ㅙ=ho ㅚ=hl ㅝ=nj ㅞ=np ㅟ=nl ㅢ=ml",
+            "母音が続くと、終わりの子音は次の音節の頭になる（gkdk = 하아、gkddk = 항아）。**組み立てられないキーは、互換字母とはならない**。",
+            "tools/gen_pure_scripts.py で作った。手で直さず、作り直すこと。",
+        ],
+        dubeolsik_rows(standalone=False),
+        OUT_TAIL,
     )
     write(
         "ainu.csv",

@@ -104,19 +104,19 @@
 |---|---|---|
 | `head/<名前>.csv` | 文字, コード[, first] | 首辞の字。倉頡表・追加字。`head` に書いた順に、上の行ほど優先 |
 | `tail/<名前>.csv` | 入力, 出力[, 出力後に残す入力] | 尾辞（首辞のあとの仮名）の表。`hiragana-hepburn` / `katakana-hepburn` など。促音は `kk,っ,k` |
-| `pure/<名前>.csv` | 同上 | 単独で構成するもの。`katakana-hepburn`（拗音・`-`＝ー を含む）、`hangul`（ハングル。ローマ字）、`hangul-dubeolsik`（ハングル。2ボル式）、`ainu`（アイヌ語仮名）。最低優先度で並行変換される |
+| `pure/<名前>.csv` | 同上 | 単独で構成するもの。`katakana-hepburn`（拗音・`-`＝ー を含む）、`hangul-romaja`（ハングル。ローマ字）、`hangul-dubeolsik`（ハングル。2ボル式）、`ainu`（アイヌ語仮名）。最低優先度で並行変換される |
 | `compound/<名前>.txt` | セクション形式（下記） | 複合首辞。熟語・活用語・助詞つきの語・首辞となる仮名。`compound` に書いた順に優先 |
 | `symbols/<名前>.csv` | キー, 出力 | 記号キー |
 | `preedit/<名前>.csv` | キー, 表示 | 入力中の表示（`preedit = "map"` のとき） |
 | `variants/<名前>.csv` | 文字, 分類 | `common` / `trad` / `simp` / `shin`（`script` で絞るとき） |
 
-`hangul` と `ainu` は、規則から作った表です（`tools/gen_pure_scripts.py`。手で直さず、作り直す）。使うには、設定の `pure` に並べます（`pure = ["katakana-hepburn", "hangul", "ainu"]`）。無変換キーと数字キーで選べます。どちらも、終わりの子音（パッチム、アイヌ語の閉音節）のあとに母音が続くとき、その子音は次の音節の頭になります（`hana` = 하나・ハナ）。切りたいときは `'` を打ちます。
+`hangul-romaja`・`hangul-dubeolsik`・`ainu` は、規則から作った表です（`tools/gen_pure_scripts.py`。手で直さず、作り直す）。使うには、設定の `pure` に並べます（`pure = ["katakana-hepburn", "hangul-romaja", "ainu"]`）。無変換キーと数字キーで選べます。どちらも、終わりの子音（パッチム、アイヌ語の閉音節）のあとに母音が続くとき、その子音は次の音節の頭になります（`hana` = 하나・ハナ）。切りたいときは `'` を打ちます。
 
-- `hangul`: 国語のローマ字表記法の**文字ごとの翻字**（読みではなく綴りから、1対1）。頭の子音 `g kk n d tt r m b pp s ss j jj ch k t p h`、終わりの子音は ㄱ=`g` ㄹ=`l` ㅇ=`ng` など（ㄹは頭が `r`、終わりが `l`）。`annyeonghaseyo` = 안녕하세요、`hangug'eo` = 한국어、`hang'a` = 항아。**発音どおりの表記（hakgyo = 학교）ではありません**（`hag'gyo`）。
+- `hangul-romaja`: 国語のローマ字表記法の**文字ごとの翻字**（読みではなく綴りから、1対1）。頭の子音 `g kk n d tt r m b pp s ss j jj ch k t p h`、終わりの子音は ㄱ=`g` ㄹ=`l` ㅇ=`ng` など（ㄹは頭が `r`、終わりが `l`）。`annyeonghaseyo` = 안녕하세요、`hangug'eo` = 한국어、`hang'a` = 항아。**発音どおりの表記（hakgyo = 학교）ではありません**（`hag'gyo`）。
 - `hangul-dubeolsik`: **두벌식（2ボル式）の配列**そのまま。`dkssud` = 안녕、`gksrmf` = 한글。Shift つきは `Q W E R T`（ㅃㅉㄸㄲㅆ）と `O P`（ㅒㅖ）。母音が続くと、終わりの子音は次の音節の頭になるのも、実機と同じです（`gkdk` = 하아、`gkddk` = 항아）。組み立てられないキーは、互換字母（ㄱ）のままです。
 - `ainu`: アイヌ語のローマ字から、小書きを含む片仮名へ。終わりの子音は ㇰ ㇱ（u のあとは ㇲ）ㇳ ㇷ゚ ㇺ ㇴ ㇻ〜ㇿ ㇵ〜ㇹ（母音に合わせる）。`tu` = ト゚、`ce` = チェ、`y`・`w` はそのまま イ・ウ。`akor` = アコㇿ、`itak` = イタㇰ。
 
-仮名の表は、`tail`（複数可）と `pure`（複数可）で別々に選べます。**どちらも、名前の表が自分のディレクトリに無ければ、相手のディレクトリ（`tail` なら `pure/`、`pure` なら `tail/`）も探します**（`tail = ["hangul"]` のように、`pure/` の表を尾辞にもできます）。`tail` に複数の表を並べたときは、混ぜずに、**表ごとに別々に読んで並行して**候補にします（`tail = ["hiragana-hepburn", "katakana-hepburn"]` なら、首辞のあとの仮名が、平仮名でも片仮名でも読まれる。同じ並びなら、書いた順）。ローマ字の方式を増やすには、`tail/hiragana-<名前>.csv`、`pure/katakana-<名前>.csv` のように置きます。同梱の `hepburn` は**見本**です。
+仮名の表は、`tail`（複数可）と `pure`（複数可）で別々に選べます。**どちらも、名前の表が自分のディレクトリに無ければ、相手のディレクトリ（`tail` なら `pure/`、`pure` なら `tail/`）も探します**（`tail = ["hangul-romaja"]` のように、`pure/` の表を尾辞にもできます）。`tail` に複数の表を並べたときは、混ぜずに、**表ごとに別々に読んで並行して**候補にします（`tail = ["hiragana-hepburn", "katakana-hepburn"]` なら、首辞のあとの仮名が、平仮名でも片仮名でも読まれる。同じ並びなら、書いた順）。ローマ字の方式を増やすには、`tail/hiragana-<名前>.csv`、`pure/katakana-<名前>.csv` のように置きます。同梱の `hepburn` は**見本**です。
 
 ### 複合首辞（compound）のリスト（セクション形式）
 

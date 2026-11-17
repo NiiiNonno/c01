@@ -394,7 +394,7 @@ def test_tail_and_pure_fall_back_to_the_other_directory(tmp_path, monkeypatch):
 
 
 def test_bundled_pure_table_can_be_used_as_tail_and_vice_versa():
-    c = compile_tables(Config(tail=["hangul"], pure=["hiragana-hepburn"], head=["cangjie5"], compound=[]))
+    c = compile_tables(Config(tail=["hangul-romaja"], pure=["hiragana-hepburn"], head=["cangjie5"], compound=[]))
     assert len(c.tails) == 1 and "han" in c.tails[0]  # tail の指定を pure/ から見つけた
     assert "ka" in c.pures[0]  # pure の指定を tail/ から見つけた
 

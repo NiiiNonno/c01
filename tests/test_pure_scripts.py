@@ -13,7 +13,7 @@ from c01.config import BUNDLED_DATA
 
 @pytest.fixture(scope="module")
 def hangul():
-    t = load_romaji(BUNDLED_DATA / "pure" / "hangul.csv")
+    t = load_romaji(BUNDLED_DATA / "pure" / "hangul-romaja.csv")
     return t, max(map(len, t))
 
 
@@ -74,7 +74,7 @@ def test_ainu(ainu, keys, text):
 def test_can_be_used_as_pure_tables_and_picked_by_number():
     from c01.session import Key, Session
 
-    cfg = Config(pure=["katakana-hepburn", "hangul", "ainu"])
+    cfg = Config(pure=["katakana-hepburn", "hangul-romaja", "ainu"])
     c = compile_tables(cfg)
     assert Interpreter(c).pure_choices("hana", Mode.HANWA) == [(0, "ハナ"), (1, "하나"), (2, "ハナ")]
     s = Session(c, cfg, Mode.HANWA)
