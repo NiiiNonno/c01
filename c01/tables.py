@@ -25,6 +25,7 @@ import itertools
 import json
 import os
 import pickle
+import string
 from dataclasses import dataclass, field
 from pathlib import Path
 
@@ -32,7 +33,7 @@ from .config import Config, cache_dir, find_data
 from .kana import has_kana, parse_kana, script_of
 from .sections import SectionError, load_sections
 
-COMPILED_VERSION = 12
+COMPILED_VERSION = 13
 MAX_VARIANTS = 24  # 1つの項目から作る打鍵列の最大数
 
 
@@ -353,8 +354,8 @@ def compile_tables(cfg: Config) -> Compiled:
     if "preedit" in files:
         c.preedit_map = load_pairs(files["preedit"])
 
-    # 打鍵として受け取る文字: 仮名表と倉頡のコードに現れる文字、-、'（首辞の区切り）
-    chars: set[str] = {"-", "'"}
+    # 打鍵として受け取る文字: 仮名表と倉頡のコードに現れる文字、-、'（首辞の区切り）、大文字（いつも）
+    chars: set[str] = {"-", "'", *string.ascii_uppercase}
     for t in (c.tail, *c.pures):
         for k in t:
             chars.update(k)

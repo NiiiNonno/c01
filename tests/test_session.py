@@ -101,7 +101,7 @@ def test_space_when_empty_goes_to_app(s):
 
 def test_unknown_char_when_empty_goes_to_app(s):
     assert not s.handle(Key(char="5")).handled
-    assert not s.handle(Key(char="A", shift=True)).handled
+    assert not s.handle(Key(char="é")).handled
 
 
 def test_backspace_edits_buffer_and_recomputes(s):
@@ -433,3 +433,15 @@ def test_digit_is_an_ordinary_key_after_muhenkan_when_the_table_uses_digits(hepb
     s.handle(Key(name="Muhenkan"))
     r = s.handle(Key(char="1"))
     assert r.commit == "カナ" and s.buf == "1" and s.pure_idx is None
+
+
+def test_capital_letters_are_always_keystrokes(s):
+    """大文字（Shift つきの英字）も、小文字と同じく打鍵。何も打っていなくても打ち始められる。"""
+    assert s.handle(Key(char="A", shift=True)).handled and s.buf == "A"
+    s.reset()
+    typed(s, "hdi")
+    s.handle(Key(char="A", shift=True))
+    assert s.buf == "hdiA"  # 候補の確定ではなく、続きの打鍵
+    s.reset()
+    typed(s, "Hello")
+    assert s.buf == "Hello" and press(s, "Return").commit == "Hello"  # 英単語は Return でそのまま確定
