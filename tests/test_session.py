@@ -31,7 +31,8 @@ def s(hepburn_compiled):
 
 
 def test_space_commits_first_candidate(s):
-    assert typed(s, "a ") == "日"
+    assert typed(s, "a ") == "あ"  # 平仮名が先頭
+    assert typed(s, "hdi ") == "私"
     assert s.buf == ""
 
 
@@ -107,7 +108,7 @@ def test_backspace_edits_buffer_and_recomputes(s):
     typed(s, "ni")
     assert s.cands[0] == "に"
     press(s, "BackSpace")
-    assert s.buf == "n" and s.cands[0] == "弓"
+    assert s.buf == "n" and s.cands[0] == "ん" and "弓" in s.cands  # 平仮名（ん）が先頭
     press(s, "BackSpace")
     assert s.buf == "" and s.cands == []
     assert not press(s, "BackSpace").handled  # 空なら、アプリのBackSpaceに任せる
@@ -197,42 +198,99 @@ def test_kanji_mode_has_no_kana_candidates(hepburn_compiled):
     assert press(s, "space").error
 
 
-def test_muhenkan_narrows_to_kana(s):
+def test_muhenkan_selects_pure_and_space_commits(s):
     typed(s, "kana")
-    assert len(s.cands) > 2
-    assert s.handle(Key(name="Muhenkan")).handled and s.narrowed
-    assert s.cands == ["かな", "カナ"]
-    assert s.handle(Key(char="1")).commit == "カナ"
-    assert not s.narrowed  # 確定すると解除される
+    assert s.cands[0] == "かな"  # 平仮名が先頭
+    r = s.handle(Key(name="Muhenkan"))
+    assert r.handled and not r.commit and not r.error
+    assert s.pure_text == "カナ" and s.preedit == "カナ"
+    assert press(s, "space").commit == "カナ"  # スペースは確定だけ
+    assert s.buf == "" and s.pure_idx is None
+
+
+def test_muhenkan_then_next_key_commits_pure_and_starts_over(s):
     typed(s, "kana")
     s.handle(Key(name="Muhenkan"))
-    assert press(s, "space").commit == "かな"
+    r = s.handle(Key(char="h"))
+    assert r.commit == "カナ" and r.handled and s.buf == "h" and s.pure_idx is None
+    typed(s, "di")
+    assert s.cands[0] == "私"
 
 
-def test_muhenkan_toggles_and_keeps_typing_narrowed(s):
-    typed(s, "ka")
+def test_muhenkan_then_symbol_commits_pure_with_the_symbol(s):
+    typed(s, "kana")
     s.handle(Key(name="Muhenkan"))
-    typed(s, "na")
-    assert s.buf == "kana" and s.cands == ["かな", "カナ"]  # 絞り込んだまま打ち続けられる
+    r = s.handle(Key(char=","))
+    assert r.commit == "カナ、" and s.buf == ""
+
+
+def test_muhenkan_return_commits_pure(s):
+    typed(s, "kana")
     s.handle(Key(name="Muhenkan"))
-    assert not s.narrowed and len(s.cands) > 2  # もう一度押すと戻る
+    assert press(s, "Return").commit == "カナ"
 
 
-def test_muhenkan_without_composition_goes_to_app(s):
-    assert not s.handle(Key(name="Muhenkan")).handled
-    assert not s.narrowed
-
-
-def test_z_is_just_a_key_now(s):
-    """z は特別なキーではない。倉頡のコードや、仮名表（ざ行）の一部になるだけ。"""
-    typed(s, "za")
-    assert s.buf == "za" and s.cands[-2:] == ["ざ", "ザ"]
+def test_muhenkan_escape_and_backspace_leave_the_pick(s):
+    typed(s, "kana")
+    s.handle(Key(name="Muhenkan"))
+    r = press(s, "Escape")
+    assert r.handled and not r.commit and s.pure_idx is None and s.buf == "kana"
+    s.handle(Key(name="Muhenkan"))
+    press(s, "BackSpace")
+    assert s.pure_idx is None and s.buf == "kan"
 
 
 def test_muhenkan_katakana_word_with_long_vowel(s):
     typed(s, "yu-za-")
     s.handle(Key(name="Muhenkan"))
     assert press(s, "space").commit == "ユーザー"
+
+
+def test_muhenkan_keeps_unreadable_chars_as_typed(s):
+    typed(s, "kataqana")
+    assert s.handle(Key(name="Muhenkan")).handled
+    assert s.preedit == "カタqアナ"
+    assert press(s, "space").commit == "カタqアナ"
+
+
+def test_muhenkan_shows_even_what_cannot_be_read_at_all(s):
+    """全く読めなくても、打ったまま出す（押す回数を表ごとに固定するため）。"""
+    typed(s, "qq")
+    r = s.handle(Key(name="Muhenkan"))
+    assert r.handled and not r.error and s.pure_idx == 0
+    assert s.preedit in ("qq", "ッq")
+    assert press(s, "space").commit in ("qq", "ッq")
+
+
+def test_muhenkan_without_composition_goes_to_app(s):
+    assert not s.handle(Key(name="Muhenkan")).handled
+    assert s.pure_idx is None
+
+
+def test_muhenkan_cycles_through_the_pure_tables(tmp_path, monkeypatch):
+    from conftest import write_csv
+    from c01.tables import compile_tables
+
+    monkeypatch.setenv("C01_DATA_DIR", str(tmp_path))
+    write_csv(tmp_path / "tail/t.csv", [("ka", "か")])
+    write_csv(tmp_path / "pure/p1.csv", [("ka", "カ")])
+    write_csv(tmp_path / "pure/p2.csv", [("ka", "ｶ")])
+    cfg = Config(tail="t", pure=["p1", "p2"], head=[], compound=[])
+    s = Session(compile_tables(cfg), cfg, Mode.HANWA)
+    typed(s, "ka")
+    assert s.cands[0] == "か"
+    seen = []
+    for _ in range(3):
+        s.handle(Key(name="Muhenkan"))
+        seen.append(s.preedit)
+    assert seen == ["カ", "ｶ", "カ"]  # 押すたびに次の表。最後の次は最初に戻る
+    assert press(s, "space").commit == "カ"
+
+
+def test_z_is_just_a_key_now(s):
+    """z は特別なキーではない。倉頡のコードや、仮名表（ざ行）の一部になるだけ。"""
+    typed(s, "za")
+    assert s.buf == "za" and s.cands[-2:] == ["ざ", "ザ"]
 
 
 def test_katakana_word_without_z(s):
@@ -294,3 +352,84 @@ def test_boundary_key_is_added_while_composing(s):
     assert s.handle(Key(char="'")).handled
     typed(s, "dm")
     assert s.buf == "a'dm" and s.cands[0] == "日本"
+
+
+# ---- 無変換のあとの数字キー・pure_force ---------------------------------------------------
+
+def _two_pures(tmp_path, monkeypatch, **cfg):
+    from conftest import write_csv
+    from c01.tables import compile_tables
+
+    monkeypatch.setenv("C01_DATA_DIR", str(tmp_path))
+    write_csv(tmp_path / "tail/t.csv", [("ka", "か"), ("ta", "た")])
+    write_csv(tmp_path / "pure/p1.csv", [("ka", "カ"), ("ta", "タ")])
+    write_csv(tmp_path / "pure/p2.csv", [("ka", "ｶ")])
+    write_csv(tmp_path / "pure/p3.csv", [("ka", "k")])
+    c = Config(tail="t", pure=["p1", "p2", "p3"], head=[], compound=[], **cfg)
+    return Session(compile_tables(c), c, Mode.HANWA)
+
+
+def test_digit_after_muhenkan_selects_pure_by_number(tmp_path, monkeypatch):
+    s = _two_pures(tmp_path, monkeypatch)
+    typed(s, "kata")
+    s.handle(Key(name="Muhenkan"))
+    assert s.preedit == "カタ" and s.pure_idx == 0
+    r = s.handle(Key(char="2"))
+    assert r.handled and not r.commit and s.pure_idx == 2
+    assert s.preedit == "kta"  # p3 は ka → k だけ。ta は読めないので打ったまま
+    s.handle(Key(char="1"))
+    assert s.pure_idx == 1 and s.preedit == "ｶta"  # 読めない ta は打ったまま
+    s.handle(Key(char="0"))
+    assert press(s, "space").commit == "カタ"
+
+
+def test_digit_out_of_range_is_error_and_keeps_the_pick(tmp_path, monkeypatch):
+    s = _two_pures(tmp_path, monkeypatch)
+    typed(s, "ka")
+    s.handle(Key(name="Muhenkan"))
+    r = s.handle(Key(char="3"))
+    assert r.error and r.handled and s.pure_idx == 0 and s.preedit == "カ"
+
+
+def test_digit_selects_by_config_order_even_without_force(tmp_path, monkeypatch):
+    s = _two_pures(tmp_path, monkeypatch, pure_force=False)
+    typed(s, "kata")
+    s.handle(Key(name="Muhenkan"))
+    assert s.pure_idx == 0  # 全部読めたのは p1 だけ
+    s.handle(Key(name="Muhenkan"))
+    assert s.pure_idx == 0  # 並びに他の表が無いので、回数は変わらない
+    s.handle(Key(char="1"))
+    assert s.pure_idx == 1 and s.preedit == "ｶta"  # 数字なら、読めなくても、設定の順の表で出す
+
+
+def test_muhenkan_count_is_fixed_by_force_and_varies_without(tmp_path, monkeypatch):
+    s = _two_pures(tmp_path, monkeypatch)  # force（既定）
+    typed(s, "kata")
+    seen = []
+    for _ in range(4):
+        s.handle(Key(name="Muhenkan"))
+        seen.append(s.pure_idx)
+    assert seen == [0, 1, 2, 0]  # 読めるかどうかに関係なく、表の順
+    s2 = _two_pures(tmp_path, monkeypatch, pure_force=False)
+    typed(s2, "ka")
+    seen2 = []
+    for _ in range(4):
+        s2.handle(Key(name="Muhenkan"))
+        seen2.append(s2.pure_idx)
+    assert seen2 == [0, 1, 2, 0]  # ka は全部の表で読める
+    s2.reset()
+    typed(s2, "kata")
+    s2.handle(Key(name="Muhenkan"))
+    s2.handle(Key(name="Muhenkan"))
+    assert s2.pure_idx == 0  # kata を読めるのは p1 だけ。押す回数が打鍵で変わる
+
+
+def test_digit_is_an_ordinary_key_after_muhenkan_when_the_table_uses_digits(hepburn_compiled):
+    import dataclasses
+
+    c = dataclasses.replace(hepburn_compiled, buffer_chars=hepburn_compiled.buffer_chars | {"1"})
+    s = make(c)
+    typed(s, "kana")
+    s.handle(Key(name="Muhenkan"))
+    r = s.handle(Key(char="1"))
+    assert r.commit == "カナ" and s.buf == "1" and s.pure_idx is None

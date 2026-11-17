@@ -63,13 +63,22 @@ class Session:
         self.buf = ""
         self.cands: list[str] = []
         self.cursor = 0
-        self.narrowed = False  # 仮名だけに絞り込んでいるか（無変換キーで切り替える）
+        # 無変換キーで pure（片仮名など）を選んでいるときの、表の番号（設定の pure の順、0 から。選んでいなければ None）と文字列
+        self.pure_idx: int | None = None
+        self.pure_str = ""
         self._mode_keys = [parse_key_spec(s) for s in config.mode_keys]
-        self._narrow_keys = [parse_key_spec(s) for s in config.narrow_keys]
+        self._pure_keys = [parse_key_spec(s) for s in config.pure_keys]
 
     # --- 画面に出す状態 ------------------------------------------------
     @property
+    def pure_text(self) -> str | None:
+        """無変換キーで選んでいる pure の文字列。選んでいなければ None。"""
+        return None if self.pure_idx is None else self.pure_str
+
+    @property
     def preedit(self) -> str:
+        if self.pure_idx is not None:
+            return self.pure_str
         if self.cfg.preedit == "map":
             m = self.c.preedit_map
             return "".join(m.get(ch, ch) for ch in self.buf)
@@ -83,14 +92,41 @@ class Session:
         self.buf = ""
         self.cands = []
         self.cursor = 0
-        self.narrowed = False
+        self._leave_pure()
 
     # --- 内部 ----------------------------------------------------------
     def _recompute(self) -> None:
-        if not self.buf:
-            self.narrowed = False
-        self.cands = self.interp.candidates(self.buf, self.mode, self.narrowed)
+        self.cands = self.interp.candidates(self.buf, self.mode)
         self.cursor = 0
+
+    def _leave_pure(self) -> None:
+        self.pure_idx = None
+        self.pure_str = ""
+
+    def _pure_key(self) -> Result:
+        """無変換キー: pure で確定する文字列を選ぶ。押すたびに次の表に替わる。確定は、次のキー（またはスペース・Enter）で。"""
+        choices = self.interp.pure_choices(self.buf, self.mode, self.cfg.pure_force)
+        if not choices:
+            return self._error()
+        nxt = choices[0]
+        if self.pure_idx is not None:
+            # いまの表より番号が大きい最初のもの。なければ最初に戻る（数字で選んだ表が並びに無くても動く）
+            nxt = next((c for c in choices if c[0] > self.pure_idx), choices[0])
+        self.pure_idx, self.pure_str = nxt
+        return Result(handled=True)
+
+    def _pure_number(self, n: int) -> Result:
+        """無変換のあとの数字キー: pure の n 番目（設定の順、0 から）の表で読む。"""
+        text = self.interp.pure_text(self.buf, self.mode, n)
+        if text is None:
+            return self._error()
+        self.pure_idx, self.pure_str = n, text
+        return Result(handled=True)
+
+    def _commit_pure(self) -> str:
+        text = self.pure_text or ""
+        self.reset()
+        return text
 
     def _is_mode_key(self, key: Key) -> bool:
         return self._matches(key, self._mode_keys)
@@ -138,10 +174,11 @@ class Session:
         if key.ctrl or key.alt or key.super:
             return Result(handled=False)
 
-        if self.buf and self._matches(key, self._narrow_keys):
-            self.narrowed = not self.narrowed
-            self._recompute()
-            return Result(handled=True)
+        if self.buf and self._matches(key, self._pure_keys):
+            return self._pure_key()
+
+        if self.pure_idx is not None:
+            return self._handle_pure(key)
 
         if not self.buf:
             return self._handle_empty(key)
@@ -160,6 +197,26 @@ class Session:
         if ch in self.c.symbols:
             return Result(handled=True, commit=self.c.symbols[ch])
         return Result(handled=False)
+
+    def _handle_pure(self, key: Key) -> Result:
+        """pure を選んでいる間のキー。スペース・Enter は確定だけ。Esc は選択をやめる。
+        BackSpace は選択をやめて、1字消す。数字キー（表が数字を打鍵に使わないとき）は、pure の表の番号で選ぶ。
+        それ以外のキーは、選んだ pure を確定してから、そのキーを新しく打つ。"""
+        name = key.name
+        ch = key.char
+        if len(ch) == 1 and ch.isdigit() and ch.isascii() and ch not in self.c.buffer_chars:
+            return self._pure_number(int(ch))
+        if name == "space" or key.char == " " or name == "Return":
+            return Result(handled=True, commit=self._commit_pure())
+        if name == "Escape":
+            self._leave_pure()
+            return Result(handled=True)
+        if name == "BackSpace":
+            self._leave_pure()
+            return self._handle_composing(key)
+        text = self._commit_pure()
+        r = self.handle(key)
+        return Result(handled=r.handled, commit=text + r.commit, error=r.error)
 
     def _handle_composing(self, key: Key) -> Result:
         n = len(self.cands)

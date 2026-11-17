@@ -1,24 +1,24 @@
 """打鍵列の解釈（バッファ → 候補）。ibus には依存しない。
 
-考え方: どの打鍵列も「首辞」から始まり、そのあとに「尾辞」（仮名）が続く。
+考え方: どの打鍵列も「首辞*尾辞?」として読む。首辞は 0 個以上、尾辞は 0 個か 1 つ。
 
-  首辞 = head の字（倉頡）／ compound の項目（熟語・送り仮名・首辞となる仮名）／ 空文字
+  首辞 = head の字（倉頡）／ compound の項目（熟語・送り仮名・首辞となる仮名）
   尾辞 = tail の仮名表で最後まで読める仮名の連なり
 
-候補は、首辞に使う打鍵の長さが長いものから順に並ぶ。同じ長さなら compound、head、空首辞の順。
-同じ並びの中では、表に書いてある順。仮名だから優先される、ということはない。
+候補は、首辞の数が少ないものから順に並ぶ。首辞が 0 個（全体が尾辞＝平仮名）なら、いつも先頭になる。
+同じ数の中では、前から貪欲に、首辞に使う打鍵の長さが長いものが先。同じ長さなら compound、head の順。
+同じ並びの中では、表に書いてある順。
 
-そのあとに、空首辞（尾辞だけ）、そして pure（単独で構成するもの。片仮名など）が、最も低い優先度で並ぶ。
-pure は、他の解釈と並行して、いつも変換される。
-
-絞り込み（narrowed）のときは、空首辞と pure だけに候補を絞る。キーは無変換（設定の narrow_keys）。
+最後に、pure（単独で構成するもの。片仮名など）が、最も低い優先度で並ぶ。
+pure は、他の解釈と並行して、いつも変換される。無変換キー（設定の pure_keys）は、候補を出さずに pure を選んで確定する
+（pure_choices。押すたびに次の pure の表に替わり、続けて数字キーで表の番号（0 から）を選べる。読めない文字は打ったまま残す。session.py）。
 """
 
 from __future__ import annotations
 
 from enum import Enum
 
-from .kana import parse_kana
+from .kana import parse_kana, parse_kana_loose
 from .tables import Compiled
 
 __all__ = ["Mode", "MODE_ORDER", "MODE_LABELS", "Interpreter", "parse_kana"]
@@ -51,8 +51,43 @@ class Interpreter:
             (len(k) for k in (*compiled.heads, *compiled.compound)), default=0
         )
 
-    def candidates(self, buf: str, mode: Mode, narrowed: bool = False) -> list[str]:
-        """narrowed が真なら、仮名（空首辞と pure）だけに絞る（無変換キーで切り替える）。"""
+    def _pure_strict(self, buf: str) -> list[str]:
+        """buf を全体で pure の各表として読んだ結果（候補の最下位に並ぶもの）。"""
+        out: list[str] = []
+        for table, maxlen in zip(self.c.pures, self.c.pure_max):
+            p = parse_kana(table, maxlen, buf)
+            if p and p not in out:
+                out.append(p)
+        return out
+
+    def pure_choices(self, buf: str, mode: Mode, force: bool = True) -> list[tuple[int, str]]:
+        """無変換キーを押す順に選べる pure。[(表の番号, 文字列)]。表の番号は設定の pure に書いた順（0 から）。
+
+        force が真なら、全部の表が並ぶ（押す回数が表ごとに決まる）。読めない文字は、打ったままの文字で残す
+        （kataqana → カタqアナ。1字も読めなければ、打ったまま）。
+        偽なら、全部読めた表だけが並ぶ（押す回数は打鍵によって変わる）。
+        """
+        if not buf or mode is not Mode.HANWA or buf.startswith(BOUNDARY_KEY):
+            return []
+        out: list[tuple[int, str]] = []
+        for i, (table, maxlen) in enumerate(zip(self.c.pures, self.c.pure_max)):
+            if force:
+                out.append((i, parse_kana_loose(table, maxlen, buf)))
+            else:
+                p = parse_kana(table, maxlen, buf)
+                if p:
+                    out.append((i, p))
+        return out
+
+    def pure_text(self, buf: str, mode: Mode, index: int) -> str | None:
+        """pure の index 番目（設定の順、0 から）の表で読んだ文字列。読めない文字は打ったまま。表が無ければ None。"""
+        if not buf or mode is not Mode.HANWA or buf.startswith(BOUNDARY_KEY):
+            return None
+        if not 0 <= index < len(self.c.pures):
+            return None
+        return parse_kana_loose(self.c.pures[index], self.c.pure_max[index], buf)
+
+    def candidates(self, buf: str, mode: Mode) -> list[str]:
         if not buf or mode is Mode.DIRECT:
             return []
         c = self.c
@@ -62,8 +97,6 @@ class Interpreter:
             return []
 
         kanji_only = mode is Mode.KANJI
-        if narrowed and kanji_only:
-            return []
         tail, tmax = c.tail, c.tail_max
         n = len(base)
         out: list[str] = []
@@ -88,25 +121,23 @@ class Interpreter:
                     i += 1
             return tail_of(pushback + base[i:])
 
-        if not narrowed:
-            out_heads = self._head_candidates(base, tail_from, kanji_only)
-            for text in out_heads:
-                add(text)
-
         if not kanji_only:
-            # 空の首辞（尾辞だけ）
+            # 首辞が 0 個（全体が尾辞）。首辞の数が最も少ないので先頭
             t = parse_kana(tail, tmax, base)
             if t is not None:
                 add(t)
-            # pure（単独で構成するもの）が最下位
-            for table, maxlen in zip(c.pures, c.pure_max):
-                p = parse_kana(table, maxlen, base)
-                if p:
-                    add(p)
+
+        for text in self._head_candidates(base, tail_from, kanji_only):
+            add(text)
+
+        # pure（単独で構成するもの）が最下位
+        if not kanji_only:
+            for p in self._pure_strict(base):
+                add(p)
         return out
 
     def _head_candidates(self, s: str, tail_from, kanji_only: bool) -> list[str]:
-        """首辞+ 尾辞? として読めるものを、首辞の数が少ない順に出す（同じ数なら貪欲＝前から長い順）。
+        """首辞+ 尾辞? として読めるものを（首辞が 0 個のものは candidates が先に出す）、首辞の数が少ない順に出す（同じ数なら貪欲＝前から長い順）。
 
         BOUNDARY_KEY（'）は、首辞の切れ目を明示する。首辞は ' をまたげない。
         """

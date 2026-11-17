@@ -33,6 +33,36 @@ def parse_kana(table: dict[str, tuple[str, str]], maxlen: int, s: str) -> str | 
     return rec(s)
 
 
+def parse_kana_loose(table: dict[str, tuple[str, str]], maxlen: int, s: str) -> str:
+    """parse_kana と同じだが、読めない文字はそのまま残す（kataqana → カタqアナ）。
+
+    残す文字がいちばん少なくなる読みを選ぶ。同じなら、長い入力を先に使う読み。
+    """
+    memo: dict[str, tuple[int, str]] = {}
+
+    def rec(rest: str) -> tuple[int, str]:
+        if not rest:
+            return 0, ""
+        if rest in memo:
+            return memo[rest]
+        best: tuple[int, str] | None = None
+        for n in range(min(maxlen, len(rest)), 0, -1):
+            entry = table.get(rest[:n])
+            if entry is None:
+                continue
+            out, nxt = entry
+            c, t = rec(nxt + rest[n:])
+            if best is None or c < best[0]:  # 同じ数なら、先に試した（長い入力の）読みを残す
+                best = (c, out + t)
+        c, t = rec(rest[1:])
+        if best is None or c + 1 < best[0]:  # 先頭の1文字をそのまま残す
+            best = (c + 1, rest[0] + t)
+        memo[rest] = best
+        return best
+
+    return rec(s)[1]
+
+
 def script_of(ch: str) -> str:
     """'h' 平仮名 / 'k' 片仮名 / '' それ以外（漢字・記号など）。"""
     o = ord(ch)

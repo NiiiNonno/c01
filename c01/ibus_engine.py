@@ -217,7 +217,12 @@ def main(argv: list[str] | None = None) -> int:
             t.append_attribute(IBus.AttrType.UNDERLINE, IBus.AttrUnderline.SINGLE, 0, len(pre))
             self.update_preedit_text(t, len(pre), True)
 
-            self.update_auxiliary_text(self._text(f"[{self._mode_label()}]{' 仮名' if s.narrowed else ''} {len(s.cands)}件"), bool(s.cands))
+            if s.pure_idx is not None:
+                # 無変換キーで pure を選んでいる間は、候補窓を出さない
+                self.update_auxiliary_text(self._text(f"[{self._mode_label()}] 無変換 {s.pure_idx}番（全{len(s.c.pures)}種）"), True)
+                self.hide_lookup_table()
+                return
+            self.update_auxiliary_text(self._text(f"[{self._mode_label()}] {len(s.cands)}件"), bool(s.cands))
             if not s.cands:
                 self.hide_lookup_table()
                 return

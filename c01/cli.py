@@ -56,14 +56,17 @@ def cmd_compile(args) -> int:
     return 0
 
 
-def _show(interp: Interpreter, mode: Mode, token: str, limit: int, narrowed: bool = False) -> None:
-    cands = interp.candidates(token, mode, narrowed)
+def _show(interp: Interpreter, mode: Mode, token: str, limit: int, force: bool = True) -> None:
+    cands = interp.candidates(token, mode)
     if not cands:
         print(f"{token}\t(解釈できません: スペースでエラー音)")
-        return
-    shown = "  ".join(f"{i}:{t}" for i, t in enumerate(cands[:limit]))
-    more = f"  …他{len(cands) - limit}件" if len(cands) > limit else ""
-    print(f"{token}\t{shown}{more}")
+    else:
+        shown = "  ".join(f"{i}:{t}" for i, t in enumerate(cands[:limit]))
+        more = f"  …他{len(cands) - limit}件" if len(cands) > limit else ""
+        print(f"{token}\t{shown}{more}")
+    pures = interp.pure_choices(token, mode, force)
+    if pures:
+        print(f"\t無変換キー: {'  '.join(f'{i}:{t}' for i, t in pures)}")
 
 
 def cmd_try(args) -> int:
@@ -73,7 +76,7 @@ def cmd_try(args) -> int:
     mode = Mode(cfg.mode)
     if args.keys:
         for tok in " ".join(args.keys).split():
-            _show(interp, mode, tok, args.limit, args.narrow)
+            _show(interp, mode, tok, args.limit, cfg.pure_force)
         return 0
     print(f"モード: {mode.value}。スペースで区切って打鍵列を入れる。空行で終了")
     while True:
@@ -84,7 +87,7 @@ def cmd_try(args) -> int:
         if not line.strip():
             break
         for tok in line.split():
-            _show(interp, mode, tok, args.limit, args.narrow)
+            _show(interp, mode, tok, args.limit, cfg.pure_force)
     return 0
 
 
@@ -216,7 +219,6 @@ def build_parser() -> argparse.ArgumentParser:
     s.add_argument("keys", nargs="*", help="打鍵列（スペース区切りで複数）")
     s.add_argument("-m", "--mode", choices=[m.value for m in MODE_ORDER], help="モード（既定は設定のもの）")
     s.add_argument("-t", "--tail", help="尾辞の表の名前（例: katakana-hepburn。既定は設定のもの）")
-    s.add_argument("--narrow", action="store_true", help="仮名（空首辞と pure）だけに絞る（無変換キーを押した状態）")
     s.add_argument("-n", "--limit", type=int, default=12, help="表示する候補の最大数")
     s.set_defaults(func=cmd_try)
 

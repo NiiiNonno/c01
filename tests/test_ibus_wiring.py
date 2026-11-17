@@ -142,8 +142,8 @@ def type_keys(eng, keys):
 def test_typing_shows_preedit_and_candidates(engine):
     type_keys(engine, "ai")
     assert engine.preedit == ("ai", True)
-    assert engine.table.cands[:2] == ["旷", "𮲜"]
-    assert engine.table.cands[-2:] == ["あい", "アイ"]  # 空首辞（尾辞だけ）、pure の順に最下位
+    assert engine.table.cands[:2] == ["あい", "旷"]  # 首辞 0 個（平仮名）が先頭
+    assert engine.table.cands[-1] == "アイ"  # pure は最下位
     assert engine.table.labels[0] == "0" and engine.lookup_visible
     assert engine.aux[1] is True and engine.aux[0].startswith("[和]")
 
@@ -219,12 +219,14 @@ def test_mode_property_cycles_mode(engine):
     assert "去る" not in engine.table.cands  # 漢字のみでは 去る（仮名を含む）は出ない
 
 
-def test_muhenkan_selects_kana_in_engine(engine):
+def test_muhenkan_selects_pure_in_engine(engine):
     type_keys(engine, "kana")
     assert press(engine, "Muhenkan") is True
-    assert engine.table.cands == ["かな", "カナ"]
+    assert engine.preedit == ("カナ", True) and engine.table is None  # 候補窓は出さない
+    assert engine.aux[0].endswith("無変換 0番（全1種）")
     press(engine, "space")
-    assert engine.committed == ["かな"]
+    assert engine.committed == ["カナ"]
+    assert engine.preedit is None
 
 
 def test_exception_does_not_stop_typing(engine, monkeypatch):

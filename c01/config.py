@@ -50,7 +50,7 @@ class Config:
     # tail: 尾辞（首辞のあとに続く仮名）の表（data/tail/<名前>.csv）。
     #   平仮名の表なら和漢混淆、片仮名の表なら和漢混淆（片）になる
     tail: str = "hiragana-hepburn"
-    # pure: 単独で構成するもの（data/pure/<名前>.csv）。片仮名など。いつも最低優先度の候補として並行して変換される
+    # pure: 単独で構成するもの（data/pure/<名前>.csv）。片仮名など。いつも最低優先度の候補として並行して変換される。無変換キー（pure_keys）で選んで確定できる
     pure: list[str] = field(default_factory=lambda: ["katakana-hepburn"])
     # compound: 複合首辞のリスト（data/compound/<名前>.txt。セクション形式）。熟語・活用語・助詞つきの語・首辞となる仮名。左から順に優先される
     compound: list[str] = field(default_factory=lambda: ["default", "verbs", "adjectives"])
@@ -71,8 +71,11 @@ class Config:
     max_split_kanji: int = 3
     # モードを順に切り替えるキー
     mode_keys: list[str] = field(default_factory=lambda: ["ctrl+shift+m"])
-    # 仮名（空首辞と pure）だけに候補を絞るキー（押すたびに切り替わる）。無変換など、名前つきのキー
-    narrow_keys: list[str] = field(default_factory=lambda: ["Muhenkan"])
+    # pure（片仮名など）で確定するキー。押すたびに、次の pure の表に替わる。無変換など、名前つきのキー
+    pure_keys: list[str] = field(default_factory=lambda: ["Muhenkan"])
+    # 真なら、読めない文字があっても、その表を飛ばさず、打ったままの文字で残す（kataqana → カタqアナ。
+    #   押す回数が表ごとに決まる）。偽なら、全部読めた表だけが並ぶ（押す回数が打鍵で変わる）
+    pure_force: bool = True
     # 読み込み時の注意（設定ファイルの項目ではない）
     notes: list[str] = field(default_factory=list, metadata={"internal": True})
 
@@ -89,6 +92,8 @@ class Config:
             raise ConfigError("head には表を1つ以上書いてください")
         if not 1 <= self.page_size <= 10:
             raise ConfigError("page_size は 1〜10")
+        if not isinstance(self.pure_force, bool):
+            raise ConfigError("pure_force は true か false")
         if self.max_split_kanji < 1:
             raise ConfigError("max_split_kanji は 1 以上")
 

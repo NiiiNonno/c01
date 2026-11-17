@@ -59,6 +59,8 @@ def test_cli_try_and_compile(capsys):
     assert main(["compile"]) == 0
     assert "複合首辞" in capsys.readouterr().out
     assert main(["try", "--", "giru"]) == 0
-    assert "0:去る" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "0:ぎる" in out and "1:去る" in out and "無変換キー: 0:ギル" in out
     assert main(["try", "-t", "katakana-hepburn", "--", "giu"]) == 0
-    assert "去ウ" in capsys.readouterr().out
+    out = capsys.readouterr().out
+    assert "0:ギウ" in out and "去ウ" in out
