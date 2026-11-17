@@ -29,7 +29,7 @@ import string
 from dataclasses import dataclass, field
 from pathlib import Path
 
-from .config import Config, cache_dir, find_data
+from .config import Config, cache_dir, find_data, find_romaji
 from .kana import has_kana, parse_kana, script_of
 from .sections import SectionError, load_sections
 
@@ -223,7 +223,7 @@ class Reverse:
 class Compiled:
     version: int = COMPILED_VERSION
     fingerprint: str = ""
-    tail: dict[str, tuple[str, str]] = field(default_factory=dict)
+    tails: tuple[dict[str, tuple[str, str]], ...] = ()
     pures: tuple[dict[str, tuple[str, str]], ...] = ()
     # 打鍵列 → 字（首辞）
     heads: dict[str, tuple[str, ...]] = field(default_factory=dict)
@@ -235,24 +235,23 @@ class Compiled:
     warnings: list[str] = field(default_factory=list)
 
     # 読み込み時に計算する（保存しない）
-    tail_max: int = 0
+    tail_max: tuple[int, ...] = ()
     pure_max: tuple[int, ...] = ()
 
     def finalize(self) -> "Compiled":
-        self.tail_max = max((len(k) for k in self.tail), default=0)
+        self.tail_max = tuple(max((len(k) for k in t), default=0) for t in self.tails)
         self.pure_max = tuple(max((len(k) for k in t), default=0) for t in self.pures)
         return self
 
 
 def _source_files(cfg: Config) -> dict[str, Path]:
-    files: dict[str, Path] = {
-        "tail": find_data(f"tail/{cfg.tail}.csv"),
-        "symbols": find_data(f"symbols/{cfg.symbols}.csv"),
-    }
+    files: dict[str, Path] = {"symbols": find_data(f"symbols/{cfg.symbols}.csv")}
+    for i, name in enumerate(cfg.tail):
+        files[f"tail{i:03d}"] = find_romaji("tail", name)
     for i, name in enumerate(cfg.head):
         files[f"head{i:03d}"] = find_data(f"head/{name}.csv")
     for i, name in enumerate(cfg.pure):
-        files[f"pure{i:03d}"] = find_data(f"pure/{name}.csv")
+        files[f"pure{i:03d}"] = find_romaji("pure", name)
     for i, name in enumerate(cfg.compound):
         files[f"compound{i:03d}"] = find_data(f"compound/{name}.txt")
     if cfg.preedit == "map":
@@ -291,7 +290,7 @@ def compile_tables(cfg: Config) -> Compiled:
     c = Compiled(fingerprint=_fingerprint(cfg, files))
     c.warnings.extend(cfg.notes)
 
-    c.tail = load_romaji(files["tail"])
+    c.tails = tuple(load_romaji(files[k]) for k in sorted(files) if k.startswith("tail"))
     c.pures = tuple(load_romaji(files[k]) for k in sorted(files) if k.startswith("pure"))
 
     heads = load_cangjie([files[k] for k in sorted(files) if k.startswith("head")])
@@ -321,7 +320,7 @@ def compile_tables(cfg: Config) -> Compiled:
     c.heads = {k: tuple(v) for k, v in heads.items()}
 
     # 複合首辞
-    rev = Reverse(heads, [c.tail, *c.pures])
+    rev = Reverse(heads, [*c.tails, *c.pures])
     compound: dict[str, list[tuple[str, str, bool, bool]]] = {}
     for key in sorted(k for k in files if k.startswith("compound")):
         path = files[key]
@@ -356,7 +355,7 @@ def compile_tables(cfg: Config) -> Compiled:
 
     # 打鍵として受け取る文字: 仮名表と倉頡のコードに現れる文字、-、'（首辞の区切り）、大文字（いつも）
     chars: set[str] = {"-", "'", *string.ascii_uppercase}
-    for t in (c.tail, *c.pures):
+    for t in (*c.tails, *c.pures):
         for k in t:
             chars.update(k)
     for k in c.heads:

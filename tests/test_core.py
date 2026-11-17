@@ -27,19 +27,19 @@ def picks(interp, buf, mode=Mode.HANWA, force=True):
 
 def test_parse_kana_basic(hepburn_compiled):
     c = hepburn_compiled
-    assert parse_kana(c.tail, c.tail_max, "kana") == "かな"
-    assert parse_kana(c.tail, c.tail_max, "onna") == "おんな"  # n + na ではなく ん + な
-    assert parse_kana(c.tail, c.tail_max, "kekkon") == "けっこん"
-    assert parse_kana(c.tail, c.tail_max, "k") is None
-    assert parse_kana(c.tail, c.tail_max, "") == ""
+    assert parse_kana(c.tails[0], c.tail_max[0], "kana") == "かな"
+    assert parse_kana(c.tails[0], c.tail_max[0], "onna") == "おんな"  # n + na ではなく ん + な
+    assert parse_kana(c.tails[0], c.tail_max[0], "kekkon") == "けっこん"
+    assert parse_kana(c.tails[0], c.tail_max[0], "k") is None
+    assert parse_kana(c.tails[0], c.tail_max[0], "") == ""
 
 
 def test_hiragana_table_has_no_contracted_sounds_or_hyphen(hepburn_compiled):
     c = hepburn_compiled
     pure, pmax = c.pures[0], c.pure_max[0]
-    assert parse_kana(c.tail, c.tail_max, "kya") is None
-    assert parse_kana(c.tail, c.tail_max, "kilya") == "きゃ"
-    assert parse_kana(c.tail, c.tail_max, "yu-za-") is None  # ー は平仮名表に無い
+    assert parse_kana(c.tails[0], c.tail_max[0], "kya") is None
+    assert parse_kana(c.tails[0], c.tail_max[0], "kilya") == "きゃ"
+    assert parse_kana(c.tails[0], c.tail_max[0], "yu-za-") is None  # ー は平仮名表に無い
     assert parse_kana(pure, pmax, "kya") == "キャ"
 
 
@@ -131,7 +131,7 @@ def test_mixed_entries_round_trip(hepburn_compiled):
 
     interp = Interpreter(hepburn_compiled)
     rev = Reverse(
-        {k: list(v) for k, v in hepburn_compiled.heads.items()}, [hepburn_compiled.tail, *hepburn_compiled.pures]
+        {k: list(v) for k, v in hepburn_compiled.heads.items()}, [*hepburn_compiled.tails, *hepburn_compiled.pures]
     )
     for word in ("真ん中", "ラ行", "その他", "真っ当"):
         strokes = rev.strokes(word)
@@ -145,7 +145,7 @@ def test_nn_vowel_ambiguity_is_filtered(hepburn_compiled):
     """ほんの を ho+n+no = hono と打つと ほの と読まれてしまうので、その打鍵列は作らない。"""
     from c01.tables import Reverse
 
-    rev = Reverse({}, [hepburn_compiled.tail, *hepburn_compiled.pures])
+    rev = Reverse({}, [*hepburn_compiled.tails, *hepburn_compiled.pures])
     strokes = [s for s, _ in rev.strokes("ほんの")]
     assert strokes and "hono" not in strokes
     assert "hon'no" in strokes
@@ -364,3 +364,24 @@ def test_section_continuation_mark(tmp_path):
     p = tmp_path / "t.txt"
     p.write_text("[!A]\n必ず\n[@B]\n絶対\n", encoding="utf-8")
     assert [(t, cont) for _, _, t, cont in load_sections(p)] == [("必ず", False), ("絶対", True)]
+
+
+# ---- tail が複数: 混ぜずに、並行して読む ---------------------------------------------------
+
+def test_multiple_tails_are_read_in_parallel_not_mixed():
+    c = compile_tables(Config(tail=["hiragana-hepburn", "katakana-hepburn"], pure=[]))
+    it = Interpreter(c)
+    cs = it.candidates("kana", Mode.HANWA)
+    assert cs[:2] == ["かな", "カナ"]  # 首辞が 0 個の読みは、tail の順
+    # 首辞のあとの尾辞も、表ごとに別々に読む（去る の る は、平仮名でも片仮名でも）
+    g = it.candidates("giu", Mode.HANWA)
+    assert "去う" in g and "去ウ" in g
+    assert not any(t in g for t in ("去う" + "ウ", "去ウう"))  # 1つの尾辞の中で、表を混ぜない
+    assert g.index("去う") < g.index("去ウ")  # 同じ首辞なら、tail の順
+
+
+def test_multiple_tails_with_kanji_mode_and_duplicates():
+    c = compile_tables(Config(tail=["hiragana-hepburn", "hiragana-hepburn"], pure=[]))
+    cs = Interpreter(c).candidates("ai", Mode.HANWA)
+    assert cs.count("あい") == 1  # 同じ読みは1つ
+    assert Interpreter(c).candidates("ai", Mode.KANJI)[0] != "あい"

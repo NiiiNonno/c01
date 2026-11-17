@@ -35,7 +35,7 @@ def _load(args) -> tuple:
     if getattr(args, "mode", None):
         cfg.mode = args.mode
     if getattr(args, "tail", None):
-        cfg.tail = args.tail
+        cfg.tail = [s for s in args.tail.split(",") if s]
     cfg.validate()
     return cfg
 
@@ -49,7 +49,7 @@ def cmd_compile(args) -> int:
     print(f"コンパイルしました（{dt:.2f}秒）")
     n_head = sum(len(v) for v in c.heads.values())
     n_comp = sum(len(v) for v in c.compound.values())
-    print(f"  tail {len(c.tail)} 件 / pure {', '.join(str(len(t)) for t in c.pures) or '-'} 件 / 記号 {len(c.symbols)} 件")
+    print(f"  tail {', '.join(str(len(t)) for t in c.tails) or '-'} 件 / pure {', '.join(str(len(t)) for t in c.pures) or '-'} 件 / 記号 {len(c.symbols)} 件")
     print(f"  首辞の字 {n_head} 字（{len(c.heads)} コード）/ 複合首辞 {n_comp} 件（{len(c.compound)} 打鍵列）")
     for w in c.warnings:
         print(f"  注意: {w}")
@@ -218,7 +218,7 @@ def build_parser() -> argparse.ArgumentParser:
     s = sub.add_parser("try", help="変換の候補を確かめる")
     s.add_argument("keys", nargs="*", help="打鍵列（スペース区切りで複数）")
     s.add_argument("-m", "--mode", choices=[m.value for m in MODE_ORDER], help="モード（既定は設定のもの）")
-    s.add_argument("-t", "--tail", help="尾辞の表の名前（例: katakana-hepburn。既定は設定のもの）")
+    s.add_argument("-t", "--tail", help="尾辞の表の名前（例: katakana-hepburn。コンマで区切って複数。既定は設定のもの）")
     s.add_argument("-n", "--limit", type=int, default=12, help="表示する候補の最大数")
     s.set_defaults(func=cmd_try)
 

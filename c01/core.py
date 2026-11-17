@@ -3,7 +3,7 @@
 考え方: どの打鍵列も「首辞*尾辞?」として読む。首辞は 0 個以上、尾辞は 0 個か 1 つ。
 
   首辞 = head の字（倉頡）／ compound の項目（熟語・送り仮名・首辞となる仮名）
-  尾辞 = tail の仮名表で最後まで読める仮名の連なり
+  尾辞 = tail の仮名表で最後まで読める仮名の連なり。tail に表が複数あれば、表ごとに別々に（混ぜずに）読み、並行して候補にする
 
 候補は、首辞の数が少ないものから順に並ぶ。首辞が 0 個（全体が尾辞＝平仮名）なら、いつも先頭になる。
 同じ数の中では、前から貪欲に、首辞に使う打鍵の長さが長いものが先。同じ長さなら compound、head の順。
@@ -97,7 +97,7 @@ class Interpreter:
             return []
 
         kanji_only = mode is Mode.KANJI
-        tail, tmax = c.tail, c.tail_max
+        tails = list(zip(c.tails, c.tail_max))
         n = len(base)
         out: list[str] = []
         seen: set[str] = set()
@@ -107,14 +107,20 @@ class Interpreter:
                 seen.add(text)
                 out.append(text)
 
-        def tail_of(rest: str) -> str | None:
+        def tail_of(rest: str) -> list[str]:
+            """rest を尾辞として読んだ結果。tail の表の順（表ごとに別々に読む。混ぜない）。読めなければ空。"""
             if not rest:
-                return ""
+                return [""]
             if kanji_only:
-                return None
-            return parse_kana(tail, tmax, rest)
+                return []
+            out_: list[str] = []
+            for table, maxlen in tails:
+                t = parse_kana(table, maxlen, rest)
+                if t is not None and t not in out_:
+                    out_.append(t)
+            return out_
 
-        def tail_from(pushback: str, i: int) -> str | None:
+        def tail_from(pushback: str, i: int) -> list[str]:
             """位置 i から後ろ（pushback を先頭に戻したもの）を、尾辞として読む。"""
             if not pushback:
                 while i < n and base[i] == BOUNDARY_KEY:
@@ -123,8 +129,7 @@ class Interpreter:
 
         if not kanji_only:
             # 首辞が 0 個（全体が尾辞）。首辞の数が最も少ないので先頭
-            t = parse_kana(tail, tmax, base)
-            if t is not None:
+            for t in tail_of(base):
                 add(t)
 
         for text in self._head_candidates(base, tail_from, kanji_only):
@@ -168,14 +173,14 @@ class Interpreter:
             if i < n and s[i] == BOUNDARY_KEY:
                 res = exact(i + 1, r)
             elif r == 0:
-                res = tail_from("", i) is not None
+                res = bool(tail_from("", i))
             else:
                 seen_stroke: set[tuple[int, str]] = set()
                 for L, kind, text, pb, cont in steps(i):
                     if not cont and r != 1:
                         continue  # 首辞が続けられない compound は、最後の首辞にしか使えない
                     if pb:
-                        if r == 1 and tail_from(pb, i + L) is not None:
+                        if r == 1 and tail_from(pb, i + L):
                             res = True
                             break
                     elif (L, kind) not in seen_stroke:
@@ -200,8 +205,7 @@ class Interpreter:
                 if pb:
                     if r != 1:
                         continue
-                    t = tail_from(pb, j)
-                    if t is not None:
+                    for t in tail_from(pb, j):
                         yield acc + text + t
                     continue
                 if not exact(j, r - 1):
@@ -213,8 +217,7 @@ class Interpreter:
                         continue
                     taken[(L, kind)] = k + 1
                 if r == 1:
-                    t = tail_from("", j)
-                    if t is not None:
+                    for t in tail_from("", j):
                         yield acc + text + t
                 else:
                     yield from walk(j, r - 1, acc + text)

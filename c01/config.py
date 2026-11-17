@@ -47,10 +47,11 @@ class Config:
     mode: str = "hanwa"
     # head: 首辞になる字の表（data/head/<名前>.csv）。倉頡表・追加字。左から順に優先される
     head: list[str] = field(default_factory=lambda: ["cangjie5", "cangjie-supplement"])
-    # tail: 尾辞（首辞のあとに続く仮名）の表（data/tail/<名前>.csv）。
-    #   平仮名の表なら和漢混淆、片仮名の表なら和漢混淆（片）になる
-    tail: str = "hiragana-hepburn"
-    # pure: 単独で構成するもの（data/pure/<名前>.csv）。片仮名など。いつも最低優先度の候補として並行して変換される。無変換キー（pure_keys）で選んで確定できる
+    # tail: 尾辞（首辞のあとに続く仮名）の表（data/tail/<名前>.csv）。複数書ける（混ぜずに、並行して読む）。
+    #   平仮名の表なら和漢混淆、片仮名の表なら和漢混淆（片）になる。見つからなければ data/pure/ も探す
+    tail: list[str] = field(default_factory=lambda: ["hiragana-hepburn"])
+    # pure: 単独で構成するもの（data/pure/<名前>.csv）。片仮名など。いつも最低優先度の候補として並行して変換される。無変換キー（pure_keys）で選んで確定できる。
+    #   見つからなければ data/tail/ も探す
     pure: list[str] = field(default_factory=lambda: ["katakana-hepburn"])
     # compound: 複合首辞のリスト（data/compound/<名前>.txt。セクション形式）。熟語・活用語・助詞つきの語・首辞となる仮名。左から順に優先される
     compound: list[str] = field(default_factory=lambda: ["default", "verbs", "adjectives"])
@@ -79,11 +80,22 @@ class Config:
     # 読み込み時の注意（設定ファイルの項目ではない）
     notes: list[str] = field(default_factory=list, metadata={"internal": True})
 
+    def __post_init__(self) -> None:
+        self.normalize()
+
+    def normalize(self) -> None:
+        """tail・pure・head・compound は、1つだけなら文字列でも書ける。"""
+        for name in ("tail", "pure", "head", "compound"):
+            v = getattr(self, name)
+            if isinstance(v, str):
+                setattr(self, name, [v] if v else [])
+
     def validate(self) -> None:
+        self.normalize()
         if self.mode not in MODE_NAMES:
             raise ConfigError(f"mode は {MODE_NAMES} のどれか: {self.mode!r}")
         if not self.tail:
-            raise ConfigError("tail には表の名前を書いてください（例: hiragana-hepburn）")
+            raise ConfigError("tail には表の名前を1つ以上書いてください（例: hiragana-hepburn）")
         if self.script not in SCRIPT_NAMES:
             raise ConfigError(f"script は {SCRIPT_NAMES} のどれか: {self.script!r}")
         if self.preedit not in ("latin", "map"):
@@ -115,6 +127,21 @@ def load_config(path: str | os.PathLike | None = None) -> Config:
             setattr(cfg, k, v)
     cfg.validate()
     return cfg
+
+
+_OTHER_DIR = {"tail": "pure", "pure": "tail"}
+
+
+def find_romaji(kind: str, name: str) -> Path:
+    """仮名の表（kind は tail か pure）。自分のディレクトリに無ければ、相手のディレクトリも探す。"""
+    try:
+        return find_data(f"{kind}/{name}.csv")
+    except FileNotFoundError as first:
+        other = _OTHER_DIR[kind]
+        try:
+            return find_data(f"{other}/{name}.csv")
+        except FileNotFoundError:
+            raise first from None
 
 
 def find_data(rel: str) -> Path:

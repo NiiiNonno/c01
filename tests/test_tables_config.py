@@ -371,3 +371,47 @@ def test_kana_script_char_in_head_table_is_typed_as_a_head(tmp_path, monkeypatch
     (tmp_path / "compound/m.txt").write_text("[@x]\nヶ月\n", encoding="utf-8")
     c = compile_tables(Config(tail="mini", pure=[], head=["mini"], compound=["m"]))
     assert list(c.compound) == ["ohb"] and not c.warnings
+
+
+# ---- tail と pure は、見つからなければ相手のディレクトリも探す / tail は複数 ------------------------
+
+def test_tail_and_pure_fall_back_to_the_other_directory(tmp_path, monkeypatch):
+    from conftest import write_csv
+    from c01.config import find_romaji
+
+    monkeypatch.setenv("C01_DATA_DIR", str(tmp_path))
+    write_csv(tmp_path / "pure/only-in-pure.csv", [("ka", "カ")])
+    write_csv(tmp_path / "tail/only-in-tail.csv", [("ka", "か")])
+    assert find_romaji("tail", "only-in-pure") == tmp_path / "pure/only-in-pure.csv"
+    assert find_romaji("pure", "only-in-tail") == tmp_path / "tail/only-in-tail.csv"
+    # 自分のディレクトリにあれば、そちらが先
+    write_csv(tmp_path / "pure/dup.csv", [("ka", "P")])
+    write_csv(tmp_path / "tail/dup.csv", [("ka", "T")])
+    assert find_romaji("tail", "dup") == tmp_path / "tail/dup.csv"
+    assert find_romaji("pure", "dup") == tmp_path / "pure/dup.csv"
+    with pytest.raises(FileNotFoundError):
+        find_romaji("tail", "nowhere")
+
+
+def test_bundled_pure_table_can_be_used_as_tail_and_vice_versa():
+    c = compile_tables(Config(tail=["hangul"], pure=["hiragana-hepburn"], head=["cangjie5"], compound=[]))
+    assert len(c.tails) == 1 and "han" in c.tails[0]  # tail の指定を pure/ から見つけた
+    assert "ka" in c.pures[0]  # pure の指定を tail/ から見つけた
+
+
+def test_tail_accepts_a_single_string_or_a_list():
+    assert Config(tail="hiragana-hepburn").tail == ["hiragana-hepburn"]
+    assert Config(tail=["a", "b"]).tail == ["a", "b"]
+
+
+def test_tail_list_in_toml(tmp_path):
+    from c01.config import load_config
+
+    p = tmp_path / "c.toml"
+    p.write_text('tail = ["hiragana-hepburn", "katakana-hepburn"]\n', encoding="utf-8")
+    assert load_config(p).tail == ["hiragana-hepburn", "katakana-hepburn"]
+    p.write_text('tail = "katakana-hepburn"\n', encoding="utf-8")
+    assert load_config(p).tail == ["katakana-hepburn"]
+    p.write_text("tail = []\n", encoding="utf-8")
+    with pytest.raises(Exception):
+        load_config(p)
