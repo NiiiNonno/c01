@@ -3,6 +3,7 @@
 # 直すときは ~/.local/share/c01/head/custom.csv に同じ名前で置くと、同梱のものより優先される。
 々,ni
 ヶ,oh
+ヵ,ks
 〇,r
 ㆒,m
 ㆓,mm
