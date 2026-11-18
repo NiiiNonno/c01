@@ -9,7 +9,8 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .config import Config
-from .core import MODE_ORDER, Interpreter, Mode
+from .configset import ConfigSet
+from .core import Interpreter
 from .tables import Compiled
 
 NAMED_KEYS = {
@@ -54,20 +55,38 @@ def parse_key_spec(spec: str) -> tuple[bool, bool, bool, bool, str]:
 
 
 class Session:
-    def __init__(self, compiled: Compiled, config: Config, mode: Mode | None = None):
-        self.c = compiled
-        self.cfg = config
-        self.interp = Interpreter(compiled, config.max_split_kanji)
-        self.mode = mode or Mode(config.mode)
-        self.page_size = config.page_size
+    """configset があれば、モードキーで、その中の設定（config）を順に切り替える。
+
+    compiled・config は、いまの（index 番目の）設定のもの。
+    """
+
+    def __init__(self, compiled: Compiled, config: Config, configset: ConfigSet | None = None, index: int = 0):
+        self.configset = configset
+        self.index = index
         self.buf = ""
         self.cands: list[str] = []
         self.cursor = 0
         # 無変換キーで pure（片仮名など）を選んでいるときの、表の番号（設定の pure の順、0 から。選んでいなければ None）と文字列
         self.pure_idx: int | None = None
         self.pure_str = ""
+        self._use(config, compiled)
+
+    def _use(self, config: Config, compiled: Compiled) -> None:
+        self.c = compiled
+        self.cfg = config
+        self.interp = Interpreter(compiled, config.max_split_kanji)
+        self.page_size = config.page_size
         self._mode_keys = [parse_key_spec(s) for s in config.mode_keys]
         self._pure_keys = [parse_key_spec(s) for s in config.pure_keys]
+
+    @property
+    def direct(self) -> bool:
+        return self.cfg.direct
+
+    @property
+    def name(self) -> str:
+        """いまの設定の名前（画面に出す）。"""
+        return self.cfg.name or self.cfg.id
 
     # --- 画面に出す状態 ------------------------------------------------
     @property
@@ -96,7 +115,7 @@ class Session:
 
     # --- 内部 ----------------------------------------------------------
     def _recompute(self) -> None:
-        self.cands = self.interp.candidates(self.buf, self.mode)
+        self.cands = self.interp.candidates(self.buf)
         self.cursor = 0
 
     def _leave_pure(self) -> None:
@@ -105,7 +124,7 @@ class Session:
 
     def _pure_key(self) -> Result:
         """無変換キー: pure で確定する文字列を選ぶ。押すたびに次の表に替わる。確定は、次のキー（またはスペース・Enter）で。"""
-        choices = self.interp.pure_choices(self.buf, self.mode, self.cfg.pure_force)
+        choices = self.interp.pure_choices(self.buf, self.cfg.pure_force)
         if not choices:
             return self._error()
         nxt = choices[0]
@@ -117,7 +136,7 @@ class Session:
 
     def _pure_number(self, n: int) -> Result:
         """無変換のあとの数字キー: pure の n 番目（設定の順、0 から）の表で読む。"""
-        text = self.interp.pure_text(self.buf, self.mode, n)
+        text = self.interp.pure_text(self.buf, n)
         if text is None:
             return self._error()
         self.pure_idx, self.pure_str = n, text
@@ -141,11 +160,25 @@ class Session:
                 return True
         return False
 
-    def cycle_mode(self) -> Mode:
-        i = MODE_ORDER.index(self.mode)
-        self.mode = MODE_ORDER[(i + 1) % len(MODE_ORDER)]
+    def cycle_config(self) -> bool:
+        """次の設定へ。切り替えられなければ（表が読めないなど）、いまのままで False。"""
+        return self.switch_config(self.index + 1)
+
+    def switch_config(self, index: int) -> bool:
+        cs = self.configset
+        if cs is None or len(cs) <= 1:
+            self.reset()
+            return True
+        index %= len(cs)
+        try:
+            cfg, compiled = cs.config(index), cs.compiled(index)
+        except Exception:  # noqa: BLE001 - 切り替えに失敗しても、いまの設定で入力を続ける
+            self.reset()
+            return False
+        self.index = index
+        self._use(cfg, compiled)
         self.reset()
-        return self.mode
+        return True
 
     def _commit_index(self, idx: int, suffix: str = "") -> Result:
         text = self.cands[idx] + suffix
@@ -164,10 +197,9 @@ class Session:
     # --- キー入力 ------------------------------------------------------
     def handle(self, key: Key) -> Result:
         if self._is_mode_key(key):
-            self.cycle_mode()
-            return Result(handled=True)
+            return Result(handled=True, error=not self.cycle_config())
 
-        if self.mode is Mode.DIRECT:
+        if self.direct:
             return Result(handled=False)
 
         # Ctrl / Alt / Super つきのキーは、アプリのショートカットなのでそのまま渡す

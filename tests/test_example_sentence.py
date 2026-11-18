@@ -7,7 +7,6 @@
 
 from __future__ import annotations
 
-from c01.core import Mode
 from c01.session import Key, Session
 
 KEYS = (
@@ -18,7 +17,7 @@ EXPECTED = "私は普段、ひらがなは通常のローマ字入力で、漢�
 
 
 def run(compiled, cfg, keys):
-    s = Session(compiled, cfg, Mode.HANWA)
+    s = Session(compiled, cfg)
     out = []
     for ch in keys:
         key = Key(name="space", char=" ") if ch == " " else Key(char=ch)
@@ -34,14 +33,14 @@ def test_user_example(user_compiled, user_cfg):
 
 def test_hiragana_comes_first_even_if_not_in_a_list(user_compiled, user_cfg):
     """仮名は、首辞リストに入っていなくても、読めれば先頭（首辞が 0 個）。pure（ヒ）は最下位。"""
-    s = Session(user_compiled, user_cfg, Mode.HANWA)
+    s = Session(user_compiled, user_cfg)
     for ch in "fi":
         s.handle(Key(char=ch))
     assert s.cands[0] == "ひ" and s.cands[-1] == "ヒ"
 
 
 def test_muhenkan_commits_pure_without_space(user_compiled, user_cfg):
-    s = Session(user_compiled, user_cfg, Mode.HANWA)
+    s = Session(user_compiled, user_cfg)
     for ch in "fi":
         s.handle(Key(char=ch))
     s.handle(Key(name="Muhenkan"))

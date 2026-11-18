@@ -4,8 +4,8 @@ from __future__ import annotations
 
 import pytest
 
-from c01.config import Config
-from c01.core import Interpreter, Mode
+from conftest import Config
+from c01.core import Interpreter
 from c01.kana import parse_kana, parse_kana_loose
 from c01.tables import compile_tables, load_romaji
 from c01.config import BUNDLED_DATA
@@ -76,8 +76,8 @@ def test_can_be_used_as_pure_tables_and_picked_by_number():
 
     cfg = Config(pure=["katakana-hepburn", "hangul-romaja", "ainu"])
     c = compile_tables(cfg)
-    assert Interpreter(c).pure_choices("hana", Mode.HANWA) == [(0, "ハナ"), (1, "하나"), (2, "ハナ")]
-    s = Session(c, cfg, Mode.HANWA)
+    assert Interpreter(c).pure_choices("hana") == [(0, "ハナ"), (1, "하나"), (2, "ハナ")]
+    s = Session(c, cfg)
     for ch in "hana":
         s.handle(Key(char=ch))
     s.handle(Key(name="Muhenkan"))
@@ -121,7 +121,7 @@ def test_dubeolsik_can_be_picked_with_capital_keys():
     from c01.session import Key, Session
 
     cfg = Config(pure=["katakana-hepburn", "hangul-dubeolsik"])
-    s = Session(compile_tables(cfg), cfg, Mode.HANWA)
+    s = Session(compile_tables(cfg), cfg)
     for ch in "Rk":
         s.handle(Key(char=ch, shift=ch.isupper()))
     assert s.buf == "Rk"

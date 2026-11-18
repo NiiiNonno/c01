@@ -33,7 +33,7 @@ from .config import Config, cache_dir, find_data, find_romaji
 from .kana import has_kana, parse_kana, script_of
 from .sections import SectionError, load_sections
 
-COMPILED_VERSION = 13
+COMPILED_VERSION = 14
 MAX_VARIANTS = 24  # 1つの項目から作る打鍵列の最大数
 
 
@@ -286,6 +286,8 @@ def _allowed_classes(script: str) -> set[str] | None:
 
 
 def compile_tables(cfg: Config) -> Compiled:
+    if cfg.direct:
+        return Compiled(fingerprint=DIRECT_FINGERPRINT).finalize()  # 直接入力は、表を読まない
     files = _source_files(cfg)
     c = Compiled(fingerprint=_fingerprint(cfg, files))
     c.warnings.extend(cfg.notes)
@@ -321,6 +323,7 @@ def compile_tables(cfg: Config) -> Compiled:
 
     # 複合首辞
     rev = Reverse(heads, [*c.tails, *c.pures])
+    no_kana_tables = not c.tails and not c.pures
     compound: dict[str, list[tuple[str, str, bool, bool]]] = {}
     for key in sorted(k for k in files if k.startswith("compound")):
         path = files[key]
@@ -332,6 +335,8 @@ def compile_tables(cfg: Config) -> Compiled:
         for no, label, text, cont in entries:
             if not char_ok(text):
                 continue  # 絞り込みで除いたもの
+            if no_kana_tables and has_kana(text):
+                continue  # 仮名の表が無いので、仮名を含む項目は使えない（漢字のみの設定）。警告もしない
             strokes = rev.strokes(text)
             if not strokes:
                 skipped.append(text)
@@ -373,17 +378,24 @@ def compile_tables(cfg: Config) -> Compiled:
     return c.finalize()
 
 
+DIRECT_FINGERPRINT = "direct"
+
+
 def current_fingerprint(cfg: Config) -> str:
     """いまのCSVと設定から作った指紋。コンパイル済みの表と違えば、作り直しが必要。"""
+    if cfg.direct:
+        return DIRECT_FINGERPRINT
     return _fingerprint(cfg, _source_files(cfg))
 
 
-def cache_path() -> Path:
-    return cache_dir() / "compiled.pickle"
+def cache_path(config_id: str = "default") -> Path:
+    """コンパイル済みの表の置き場。設定（config）ごとに別のファイル。"""
+    safe = "".join(ch if ch.isalnum() or ch in "-_." else "_" for ch in config_id)
+    return cache_dir() / f"compiled-{safe}.pickle"
 
 
-def save_compiled(c: Compiled) -> None:
-    p = cache_path()
+def save_compiled(c: Compiled, config_id: str = "default") -> None:
+    p = cache_path(config_id)
     try:
         p.parent.mkdir(parents=True, exist_ok=True)
         tmp = p.with_suffix(".tmp")
@@ -399,12 +411,12 @@ def load_or_compile(cfg: Config, force: bool = False) -> Compiled:
     if not force:
         fp = current_fingerprint(cfg)
         try:
-            with open(cache_path(), "rb") as f:
+            with open(cache_path(cfg.id), "rb") as f:
                 c = pickle.load(f)
             if isinstance(c, Compiled) and c.version == COMPILED_VERSION and c.fingerprint == fp:
                 return c.finalize()
         except Exception:
             pass
     c = compile_tables(cfg)
-    save_compiled(c)
+    save_compiled(c, cfg.id)
     return c

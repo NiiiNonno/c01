@@ -7,10 +7,38 @@ from pathlib import Path
 
 import pytest
 
-from c01.config import Config
+from c01.config import Config as _Config
 from c01.tables import compile_tables
 
 VOWELS = "aiueo"
+
+# 既定の設定は空（head が空なら直接入力）なので、テストでは、従来の既定の値を補って使う
+TEST_DEFAULTS = {
+    "head": ["cangjie5", "cangjie-supplement"],
+    "tail": ["hiragana-hepburn"],
+    "pure": ["katakana-hepburn"],
+    "compound": ["default", "verbs", "adjectives"],
+}
+
+
+DEFAULT_TOML = """name = "預"
+description = "倉頡（常字少詞）–赫平・赫片"
+
+head = ["cangjie5", "cangjie-supplement"]
+tail = ["hiragana-hepburn"]
+compound = ["default", "verbs", "adjectives"]
+pure = ["katakana-hepburn"]
+"""
+
+
+def write_default_config(cfg_dir: Path) -> None:
+    """同梱の default は空なので、テストでは、従来の既定の内容の default を利用者の設定として置く。"""
+    (cfg_dir / "configs").mkdir(parents=True, exist_ok=True)
+    (cfg_dir / "configs/default.toml").write_text(DEFAULT_TOML, encoding="utf-8")
+
+
+def Config(**kw) -> _Config:  # noqa: N802 - テストでは Config(...) と同じように使う
+    return _Config(**{**TEST_DEFAULTS, **kw})
 
 # 利用者の例文の打鍵に合わせた仮名表: は行が f、し は si、ー は -
 USER_ROWS = {
@@ -68,7 +96,8 @@ def user_data(tmp_path_factory) -> Path:
 
 @pytest.fixture(autouse=True)
 def isolated_dirs(tmp_path, monkeypatch, user_data):
-    """利用者の設定・キャッシュは空の一時フォルダ。データ置き場だけ上のテスト用表を指す。"""
+    """利用者の設定・キャッシュは一時フォルダ（設定には、従来の既定の内容の default だけ置く）。データ置き場だけ上のテスト用表を指す。"""
+    write_default_config(tmp_path / "config")
     monkeypatch.setenv("C01_CONFIG_DIR", str(tmp_path / "config"))
     monkeypatch.setenv("C01_CACHE_DIR", str(tmp_path / "cache"))
     monkeypatch.setenv("C01_DATA_DIR", str(user_data))
@@ -102,3 +131,9 @@ def user_compiled(user_cfg, user_data):
 @pytest.fixture(scope="session")
 def hepburn_compiled():
     return compile_tables(Config())
+
+
+@pytest.fixture(scope="session")
+def kanji_compiled():
+    """漢字のみの設定（仮名の表なし）。"""
+    return compile_tables(Config(tail=[], pure=[]))

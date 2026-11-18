@@ -1,0 +1,7 @@
+name = "呉"
+description = "倉頡（凡字和詞）–小平・爾片・小英・大英・大平・大片・羅諺・阿假"
+
+head = ["cangjie5", "cangjie-supplement", "cangjie-symbol"]
+tail = ["hiragana-min"]
+compound = ["default", "verbs", "adjectives", "sudachi/jukugo-small", "sudachi/jukugo-core", "sudachi/jukugo-notcore", "sudachi/name-small"]
+pure = ["katakana-raikdis", "english", "english-capital", "hiragana-max", "katakana-max", "hangul-romaja", "ainu"]

@@ -2,8 +2,8 @@ from __future__ import annotations
 
 import pytest
 
-from c01.config import Config
-from c01.core import Interpreter, Mode, parse_kana
+from conftest import Config
+from c01.core import Interpreter, parse_kana
 from c01.sections import load_sections
 from c01.tables import compile_tables
 from conftest import write_csv
@@ -14,13 +14,19 @@ def interp(hepburn_compiled):
     return Interpreter(hepburn_compiled)
 
 
-def cands(interp, buf, mode=Mode.HANWA):
-    return interp.candidates(buf, mode)
+@pytest.fixture(scope="module")
+def kanji(kanji_compiled):
+    """漢字のみの設定（tail・pure なし）。"""
+    return Interpreter(kanji_compiled)
 
 
-def picks(interp, buf, mode=Mode.HANWA, force=True):
+def cands(interp, buf):
+    return interp.candidates(buf)
+
+
+def picks(interp, buf, force=True):
     """無変換キーで選べる pure の文字列（表の順）。"""
-    return [t for _, t in interp.pure_choices(buf, mode, force)]
+    return [t for _, t in interp.pure_choices(buf, force)]
 
 
 # ---- 仮名の読み取り（尾辞・z の部品） ----------------------------------------
@@ -120,9 +126,9 @@ def test_head_then_tail_still_works(interp):
 
 # ---- 熟語・連続した倉頡・漢かな字 ---------------------------------------------------
 
-def test_consecutive_cangjie_from_jukugo(interp):
+def test_consecutive_cangjie_from_jukugo(interp, kanji):
     assert cands(interp, "oiargrmbc")[0] == "倉頡"  # 熟語（首辞1つ）が、字を並べたもの（首辞2つ以上）より先
-    assert cands(interp, "oiargrmbc", Mode.KANJI)[0] == "倉頡"
+    assert cands(kanji, "oiargrmbc")[0] == "倉頡"
 
 
 def test_mixed_entries_round_trip(hepburn_compiled):
@@ -138,7 +144,7 @@ def test_mixed_entries_round_trip(hepburn_compiled):
         assert strokes, word
         stroke, pb = strokes[0]
         assert not pb
-        assert interp.candidates(stroke, Mode.HANWA)[0] == word, (word, stroke)
+        assert interp.candidates(stroke)[0] == word, (word, stroke)
 
 
 def test_nn_vowel_ambiguity_is_filtered(hepburn_compiled):
@@ -166,7 +172,7 @@ def test_small_tsu_before_kanji_needs_standalone_entry(tmp_path, monkeypatch):
     write_csv(tmp_path / "tail/mini.csv", [("ta", "た"), ("tt", "っ", "t"), ("ltu", "っ"), ("to", "と")])
     c = compile_tables(cfg)
     assert list(c.compound) == ["abltucd"]
-    assert Interpreter(c).candidates("abltucd", Mode.HANWA)[0] == "真っ当"
+    assert Interpreter(c).candidates("abltucd")[0] == "真っ当"
 
 
 # ---- 無変換キー（pure を選んで確定する） -----------------------------------------------------
@@ -197,8 +203,8 @@ def test_without_force_only_fully_readable_tables_are_listed(interp):
     assert picks(interp, "kana", force=False) == ["カナ"]
 
 
-def test_picks_only_in_hanwa_mode(interp):
-    assert picks(interp, "kana", Mode.KANJI) == [] and picks(interp, "kana", Mode.DIRECT) == []
+def test_no_picks_without_pure_tables(kanji):
+    assert picks(kanji, "kana") == []
 
 
 def test_picks_follow_pure_order_with_table_numbers(tmp_path, monkeypatch):
@@ -207,15 +213,15 @@ def test_picks_follow_pure_order_with_table_numbers(tmp_path, monkeypatch):
     write_csv(tmp_path / "pure/p1.csv", [("ka", "カ")])
     write_csv(tmp_path / "pure/p2.csv", [("ka", "ｶ"), ("ta", "ﾀ")])
     write_csv(tmp_path / "pure/p3.csv", [("ka", "カ")])
-    c = compile_tables(Config(tail="t", pure=["p1", "p2", "p3"], head=[], compound=[]))
+    c = compile_tables(Config(tail="t", pure=["p1", "p2", "p3"], head=["cangjie5"], compound=[]))
     it = Interpreter(c)
     # 同じ字面でも、表ごとに数える（押す回数を固定するため）
-    assert it.pure_choices("ka", Mode.HANWA) == [(0, "カ"), (1, "ｶ"), (2, "カ")]
-    assert it.pure_choices("kata", Mode.HANWA, force=False) == [(1, "ｶﾀ")]
+    assert it.pure_choices("ka") == [(0, "カ"), (1, "ｶ"), (2, "カ")]
+    assert it.pure_choices("kata", force=False) == [(1, "ｶﾀ")]
     # 数字で選ぶ表は、いつも設定の順（force に関係しない）
-    assert it.pure_text("kata", Mode.HANWA, 0) == "カta"
-    assert it.pure_text("kata", Mode.HANWA, 1) == "ｶﾀ"
-    assert it.pure_text("kata", Mode.HANWA, 3) is None and it.pure_text("", Mode.HANWA, 0) is None
+    assert it.pure_text("kata", 0) == "カta"
+    assert it.pure_text("kata", 1) == "ｶﾀ"
+    assert it.pure_text("kata", 3) is None and it.pure_text("", 0) is None
 
 
 def test_hyphen_is_just_a_long_vowel_in_pure(interp):
@@ -241,24 +247,27 @@ def test_pure_is_lowest_priority(interp):
 
 def test_no_pure_tables_means_no_pure_candidates():
     it = Interpreter(compile_tables(Config(pure=[])))
-    assert it.candidates("kana", Mode.HANWA)[0] == "かな"
-    assert "カナ" not in it.candidates("kana", Mode.HANWA)
-    assert it.candidates("yu-za-", Mode.HANWA) == []
-    assert it.pure_choices("kana", Mode.HANWA) == []
+    assert it.candidates("kana")[0] == "かな"
+    assert "カナ" not in it.candidates("kana")
+    assert it.candidates("yu-za-") == []
+    assert it.pure_choices("kana") == []
 
 
-# ---- モード ------------------------------------------------------------------
+# ---- 漢字のみの設定（tail・pure が空） -----------------------------------------------
 
-def test_kanji_mode_has_no_kana(interp):
-    assert "去る" not in cands(interp, "giru", Mode.KANJI)  # 去る には仮名が入る
-    assert not {"ぎる", "ギル"} & set(cands(interp, "giru", Mode.KANJI))
-    assert picks(interp, "kana", Mode.KANJI) == []
-    assert cands(interp, "hdi", Mode.KANJI)[0] == "私"
-    assert "あい" not in cands(interp, "ai", Mode.KANJI)
+def test_kanji_config_has_no_kana(kanji):
+    """tail と pure を空にした設定では、仮名の読みも、仮名を含む複合首辞も出ない。"""
+    assert "去る" not in cands(kanji, "giru")  # 去る には仮名が入る
+    assert not {"ぎる", "ギル"} & set(cands(kanji, "giru"))
+    assert picks(kanji, "kana") == []
+    assert cands(kanji, "hdi")[0] == "私"
+    assert "あい" not in cands(kanji, "ai")
+    assert kanji.c.tails == () and kanji.c.pures == ()
 
 
-def test_direct_mode_gives_nothing(interp):
-    assert cands(interp, "a", Mode.DIRECT) == []
+def test_kanji_config_skips_kana_compounds_silently(kanji_compiled):
+    """仮名の表が無いので、仮名を含む項目は、警告なしで除かれる。"""
+    assert not any("打鍵列にできず" in w for w in kanji_compiled.warnings)
 
 
 def test_unreadable_gives_empty(interp):
@@ -270,26 +279,26 @@ def test_tail_katakana_is_wakan_konkou_kata(hepburn_compiled):
     """tail を片仮名にすると、首辞のあとの仮名が片仮名になる（和漢混淆・片）。"""
     c = compile_tables(Config(tail="katakana-hepburn"))
     it = Interpreter(c)
-    assert it.candidates("giu", Mode.HANWA)[:2] == ["ギウ", "去ウ"]
-    assert "去ク" in it.candidates("giku", Mode.HANWA)  # gi + ku の ku が片仮名になる
-    assert not any("去く" in t for t in it.candidates("giku", Mode.HANWA))
+    assert it.candidates("giu")[:2] == ["ギウ", "去ウ"]
+    assert "去ク" in it.candidates("giku")  # gi + ku の ku が片仮名になる
+    assert not any("去く" in t for t in it.candidates("giku"))
     # 首辞 0 個（尾辞だけ）も片仮名表で読む
-    assert it.candidates("kyaku", Mode.HANWA)[0] == "キャク"
+    assert it.candidates("kyaku")[0] == "キャク"
 
 
 # ---- 追加字・段階的な絞り込み ----------------------------------------------------
 
-def test_custom_characters_present(interp):
-    assert "々" in cands(interp, "ni", Mode.KANJI)
-    assert "ヶ" in cands(interp, "oh", Mode.KANJI)
+def test_custom_characters_present(kanji):
+    assert "々" in cands(kanji, "ni")
+    assert "ヶ" in cands(kanji, "oh")
 
 
 def test_max_split_limits_only_partial_matches(hepburn_compiled):
     few = Interpreter(hepburn_compiled, max_split_kanji=1)
     many = Interpreter(hepburn_compiled, max_split_kanji=3)
-    assert len(few.candidates("niyo", Mode.HANWA)) < len(many.candidates("niyo", Mode.HANWA))
+    assert len(few.candidates("niyo")) < len(many.candidates("niyo"))
     # 全体が1字で読める候補は絞られない
-    assert few.candidates("a", Mode.HANWA)[1:3] == ["日", "曰"]
+    assert few.candidates("a")[1:3] == ["日", "曰"]
 
 
 # ---- 首辞を複数並べる（首辞* 尾辞?）。首辞の数が少ないものが先、同じなら前から長い順 --------------
@@ -301,10 +310,10 @@ def test_fewer_heads_come_first(interp):
     assert c.index("赤い") < c.index("赤戈")
 
 
-def test_multiple_heads_are_joined(interp):
+def test_multiple_heads_are_joined(interp, kanji):
     """漢字 = etao + jnd。熟語リストに無くても、首辞を並べて打てる。"""
     assert "漢字" in cands(interp, "etaojnd")
-    assert "漢字" in cands(interp, "etaojnd", Mode.KANJI)
+    assert "漢字" in cands(kanji, "etaojnd")
 
 
 def test_boundary_key_separates_heads(interp):
@@ -348,16 +357,16 @@ def test_compound_continuation_flag(tmp_path, monkeypatch):
         (tmp_path / f"compound/m{ord(mark)}.txt").write_text(f"[{mark}x]\n絶対\n", encoding="utf-8")
 
     def run(mark):
-        cfg = Config(tail="mini", pure=[], head=["mini"], compound=[f"m{ord(mark)}"])
-        return Interpreter(compile_tables(cfg)).candidates("abcdef", Mode.KANJI)
+        cfg = Config(tail=[], pure=[], head=["mini"], compound=[f"m{ord(mark)}"])
+        return Interpreter(compile_tables(cfg)).candidates("abcdef")
 
     assert run("@")[0] == "絶対値"
     c = run("!")
     assert c.index("甲乙") < c.index("絶対値")
     # どちらでも、最後の首辞としては使える
     assert run("!")[0] != "絶対" and "絶対" in Interpreter(
-        compile_tables(Config(tail="mini", pure=[], head=["mini"], compound=[f"m{ord('!')}"]))
-    ).candidates("abcd", Mode.KANJI)
+        compile_tables(Config(tail=[], pure=[], head=["mini"], compound=[f"m{ord('!')}"]))
+    ).candidates("abcd")
 
 
 def test_section_continuation_mark(tmp_path):
@@ -371,17 +380,16 @@ def test_section_continuation_mark(tmp_path):
 def test_multiple_tails_are_read_in_parallel_not_mixed():
     c = compile_tables(Config(tail=["hiragana-hepburn", "katakana-hepburn"], pure=[]))
     it = Interpreter(c)
-    cs = it.candidates("kana", Mode.HANWA)
+    cs = it.candidates("kana")
     assert cs[:2] == ["かな", "カナ"]  # 首辞が 0 個の読みは、tail の順
     # 首辞のあとの尾辞も、表ごとに別々に読む（去る の る は、平仮名でも片仮名でも）
-    g = it.candidates("giu", Mode.HANWA)
+    g = it.candidates("giu")
     assert "去う" in g and "去ウ" in g
     assert not any(t in g for t in ("去う" + "ウ", "去ウう"))  # 1つの尾辞の中で、表を混ぜない
     assert g.index("去う") < g.index("去ウ")  # 同じ首辞なら、tail の順
 
 
-def test_multiple_tails_with_kanji_mode_and_duplicates():
+def test_multiple_tails_with_duplicates():
     c = compile_tables(Config(tail=["hiragana-hepburn", "hiragana-hepburn"], pure=[]))
-    cs = Interpreter(c).candidates("ai", Mode.HANWA)
+    cs = Interpreter(c).candidates("ai")
     assert cs.count("あい") == 1  # 同じ読みは1つ
-    assert Interpreter(c).candidates("ai", Mode.KANJI)[0] != "あい"

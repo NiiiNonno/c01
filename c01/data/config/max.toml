@@ -1,0 +1,13 @@
+name = "大"
+description = "倉頡（全字全詞）–小平–二벌–羅諺–阿假・小英・大英・赫平・爾片・二벌・羅諺・大平・大片・阿假"
+
+head = ["cangjie5", "cangjie-supplement", "cangjie-symbol", "cangjie-katakana"]
+tail = ["hiragana-min", "hangul-dubeolsik", "hangul-romaja", "ainu"]
+compound = ["default", "verbs", "adjectives", "sudachi/jukugo-small", "sudachi/jukugo-core", "sudachi/jukugo-notcore", "sudachi/name-small", "sudachi/name-core", "sudachi/name-notcore"]
+pure = ["english", "english-capital", "katakana-hepburn", "katakana-raikdis", "hangul-dubeolsik", "hangul-romaja", "hiragana-max", "katakana-max", "ainu"]
+
+# 候補窓の1ページの件数（1〜10。数字キー 0〜9 が使える）
+page_size = 10
+
+# 首辞のあとに尾辞が続く候補で、1つの打鍵長につき出す字の最大数（全体が1字で読める候補には効かない）
+max_split_kanji = 3

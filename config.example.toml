@@ -1,13 +1,16 @@
 # C01 の設定。~/.config/c01/config.toml に置く（このファイルは見本。書いた項目だけが効く）。
 # 表（CSV・テキスト）を変えたあとは `c01 compile` を実行する。ibus は次にその入力欄へ移ったときに読み直す。
 
-# 起動時のモード: direct（直接入力）/ kanji（漢字のみ）/ hanwa（和漢混淆）
-mode = "hanwa"
+# 設定（config）の一覧。モードキー（mode_keys）で、この順に切り替える。先頭が起動時のもの。
+# 名前は、設定ファイル <名前>.toml のこと（~/.config/c01/configs/ か ~/.local/share/c01/config/ か、同梱の data/config/）。
+# 設定ファイルには、この config.toml との差だけを書く。name（表示する名前）と description（説明）も書ける。
+# 同梱: default・direct（head が空＝直接入力）・blue（漢字のみ）・kure・max
+configs = ["default", "direct", "blue"]
 
-# 首辞になる字の表（data/head/<名前>.csv）。倉頡表・追加字。左から順に優先される
-head = ["cangjie5", "custom"]
+# 首辞になる字の表（data/head/<名前>.csv）。倉頡表・追加字。左から順に優先される。空（既定）なら直接入力
+head = ["cangjie5", "cangjie-supplement"]
 
-# 尾辞（首辞のあとに続く仮名）の表（data/tail/<名前>.csv）。複数書ける（混ぜずに、表ごとに並行して読む）。
+# 尾辞（首辞のあとに続く仮名）の表（data/tail/<名前>.csv）。複数書ける（混ぜずに、表ごとに並行して読む）。空にもできる
 # 片仮名の表（katakana-hepburn）にすると和漢混淆（片）になる。data/tail/ に無ければ data/pure/ も探す
 tail = ["hiragana-hepburn"]
 
@@ -41,7 +44,7 @@ page_size = 10
 # 首辞のあとに尾辞が続く候補で、1つの打鍵長につき出す字の最大数（全体が1字で読める候補には効かない）
 max_split_kanji = 3
 
-# モードを順に切り替えるキー
+# 設定（configs）を順に切り替えるキー
 mode_keys = ["ctrl+shift+m"]
 
 # pure（片仮名など）で確定するキー。押すと、スペースなしで次のキーで確定する。押すたびに、次の pure の表に替わる。

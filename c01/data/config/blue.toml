@@ -1,0 +1,7 @@
+name = "蒼"
+description = "倉頡（凡字和詞）・小英・大英・大平・爾片・二벌・羅諺・阿假"
+
+head = ["cangjie5", "cangjie-supplement", "cangjie-symbol"]
+tail = []
+compound = ["sudachi/jukugo-small", "sudachi/jukugo-core", "sudachi/jukugo-notcore", "sudachi/name-small"]
+pure = []

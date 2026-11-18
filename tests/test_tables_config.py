@@ -2,8 +2,9 @@ from __future__ import annotations
 
 import pytest
 
-from c01.config import Config, ConfigError, load_config
-from c01.core import Interpreter, Mode
+from c01.config import ConfigError, load_config
+from conftest import Config
+from c01.core import Interpreter
 from c01.importer import import_cangjie5_txt
 from c01.sections import SectionError, load_sections
 from c01.tables import (
@@ -240,13 +241,14 @@ def test_old_config_keys_are_now_errors(tmp_path):
 
 def test_config_reads_toml(tmp_path):
     p = tmp_path / "c.toml"
-    p.write_text('mode = "kanji"\npage_size = 5\nerror_sound = "/x/e.wav"\n', encoding="utf-8")
-    cfg = load_config(p)
-    assert (cfg.mode, cfg.page_size, cfg.error_sound) == ("kanji", 5, "/x/e.wav")
+    p.write_text('configs = ["blue", "default"]\npage_size = 5\nerror_sound = "/x/e.wav"\n', encoding="utf-8")
+    cfg = load_config(p)  # configs の先頭（blue）の差が重なる
+    assert (cfg.id, cfg.name, cfg.tail, cfg.page_size, cfg.error_sound) == ("blue", "蒼", [], 5, "/x/e.wav")
+    assert load_config(p, "default").tail == ["hiragana-hepburn"] and load_config(p, "direct").direct
 
 
 @pytest.mark.parametrize(
-    "body", ['mode = "nope"', 'tail = ""', "head = []", "page_size = 0", 'script = "x"', "zzz = 1", "= broken"]
+    "body", ['mode = "default"', 'configs = []', 'head = ["cangjie5"]\npage_size = 0', 'head = ["cangjie5"]\nscript = "x"', "zzz = 1", "= broken"]
 )
 def test_config_rejects_bad_values(tmp_path, body):
     p = tmp_path / "c.toml"
@@ -305,15 +307,15 @@ def test_import_fcitx_table_keeps_single_chars_in_table_order(tmp_path):
 def test_bundled_wubi86_loads():
     c = compile_tables(Config(head=["wubi86"]))
     it = Interpreter(c)
-    assert it.candidates("q", Mode.KANJI)[0] == "我"
-    assert it.candidates("tcy", Mode.KANJI)[0] == "私"
+    assert it.candidates("q")[0] == "我"
+    assert it.candidates("tcy")[0] == "私"
 
 
 def test_bundled_dayi3_loads():
     c = compile_tables(Config(head=["dayi3"], symbols="ascii"))
     assert {"&", ",", "1"} <= c.buffer_chars  # 数字・記号も打鍵になる
     it = Interpreter(c)
-    assert it.candidates("&1", Mode.KANJI)[0] == "言"
+    assert it.candidates("&1")[0] == "言"
 
 
 def test_import_keeps_z_codes(tmp_path):
@@ -331,7 +333,7 @@ def test_z_is_an_ordinary_key_in_every_table():
         assert "z" in c.buffer_chars
         assert any("z" in code for code in c.heads)  # z を含むコードも除いていない
     c = compile_tables(Config(head=["dayi3"], symbols="ascii"))
-    assert Interpreter(c).candidates("&z", Mode.KANJI)[0] == "心"
+    assert Interpreter(c).candidates("&z")[0] == "心"
 
 
 def test_error_sound_relative_path_is_searched_in_data_dirs(tmp_path, monkeypatch):
@@ -408,10 +410,9 @@ def test_tail_list_in_toml(tmp_path):
     from c01.config import load_config
 
     p = tmp_path / "c.toml"
-    p.write_text('tail = ["hiragana-hepburn", "katakana-hepburn"]\n', encoding="utf-8")
+    p.write_text('configs = ["direct"]\ntail = ["hiragana-hepburn", "katakana-hepburn"]\n', encoding="utf-8")
     assert load_config(p).tail == ["hiragana-hepburn", "katakana-hepburn"]
-    p.write_text('tail = "katakana-hepburn"\n', encoding="utf-8")
+    p.write_text('configs = ["direct"]\ntail = "katakana-hepburn"\n', encoding="utf-8")
     assert load_config(p).tail == ["katakana-hepburn"]
-    p.write_text("tail = []\n", encoding="utf-8")
-    with pytest.raises(Exception):
-        load_config(p)
+    p.write_text('configs = ["direct"]\ntail = []\n', encoding="utf-8")
+    assert load_config(p).tail == []  # 空でもよい（仮名を使わない設定）

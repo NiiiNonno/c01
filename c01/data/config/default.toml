@@ -1,0 +1,7 @@
+name = "預"
+description = "倉頡（常字少詞）–赫平・赫片"
+
+head = ["cangjie5", "cangjie-supplement"]
+tail = ["hiragana-hepburn"]
+compound = ["default", "verbs", "adjectives"]
+pure = ["katakana-hepburn"]

@@ -16,31 +16,14 @@ pure は、他の解釈と並行して、いつも変換される。無変換キ
 
 from __future__ import annotations
 
-from enum import Enum
-
 from .kana import parse_kana, parse_kana_loose
 from .tables import Compiled
 
-__all__ = ["Mode", "MODE_ORDER", "MODE_LABELS", "Interpreter", "parse_kana"]
+__all__ = ["Interpreter", "parse_kana"]
 
 BOUNDARY_KEY = "'"  # 首辞の切れ目を明示するキー（首辞はこれをまたげない）
 MAX_HEADS = 6  # 1つのストロークに並べる首辞の最大数
 MAX_CANDIDATES = 200  # 首辞による候補の最大数
-
-
-class Mode(str, Enum):
-    DIRECT = "direct"
-    KANJI = "kanji"
-    HANWA = "hanwa"
-
-
-MODE_ORDER = [Mode.DIRECT, Mode.KANJI, Mode.HANWA]
-
-MODE_LABELS = {
-    Mode.DIRECT: "直",
-    Mode.KANJI: "漢",
-    Mode.HANWA: "和",
-}
 
 
 class Interpreter:
@@ -60,14 +43,14 @@ class Interpreter:
                 out.append(p)
         return out
 
-    def pure_choices(self, buf: str, mode: Mode, force: bool = True) -> list[tuple[int, str]]:
+    def pure_choices(self, buf: str, force: bool = True) -> list[tuple[int, str]]:
         """無変換キーを押す順に選べる pure。[(表の番号, 文字列)]。表の番号は設定の pure に書いた順（0 から）。
 
         force が真なら、全部の表が並ぶ（押す回数が表ごとに決まる）。読めない文字は、打ったままの文字で残す
         （kataqana → カタqアナ。1字も読めなければ、打ったまま）。
         偽なら、全部読めた表だけが並ぶ（押す回数は打鍵によって変わる）。
         """
-        if not buf or mode is not Mode.HANWA or buf.startswith(BOUNDARY_KEY):
+        if not buf or buf.startswith(BOUNDARY_KEY):
             return []
         out: list[tuple[int, str]] = []
         for i, (table, maxlen) in enumerate(zip(self.c.pures, self.c.pure_max)):
@@ -79,16 +62,16 @@ class Interpreter:
                     out.append((i, p))
         return out
 
-    def pure_text(self, buf: str, mode: Mode, index: int) -> str | None:
+    def pure_text(self, buf: str, index: int) -> str | None:
         """pure の index 番目（設定の順、0 から）の表で読んだ文字列。読めない文字は打ったまま。表が無ければ None。"""
-        if not buf or mode is not Mode.HANWA or buf.startswith(BOUNDARY_KEY):
+        if not buf or buf.startswith(BOUNDARY_KEY):
             return None
         if not 0 <= index < len(self.c.pures):
             return None
         return parse_kana_loose(self.c.pures[index], self.c.pure_max[index], buf)
 
-    def candidates(self, buf: str, mode: Mode) -> list[str]:
-        if not buf or mode is Mode.DIRECT:
+    def candidates(self, buf: str) -> list[str]:
+        if not buf:
             return []
         c = self.c
 
@@ -96,7 +79,6 @@ class Interpreter:
         if base.startswith(BOUNDARY_KEY):
             return []
 
-        kanji_only = mode is Mode.KANJI
         tails = list(zip(c.tails, c.tail_max))
         n = len(base)
         out: list[str] = []
@@ -111,8 +93,6 @@ class Interpreter:
             """rest を尾辞として読んだ結果。tail の表の順（表ごとに別々に読む。混ぜない）。読めなければ空。"""
             if not rest:
                 return [""]
-            if kanji_only:
-                return []
             out_: list[str] = []
             for table, maxlen in tails:
                 t = parse_kana(table, maxlen, rest)
@@ -127,21 +107,19 @@ class Interpreter:
                     i += 1
             return tail_of(pushback + base[i:])
 
-        if not kanji_only:
-            # 首辞が 0 個（全体が尾辞）。首辞の数が最も少ないので先頭
-            for t in tail_of(base):
-                add(t)
+        # 首辞が 0 個（全体が尾辞）。首辞の数が最も少ないので先頭
+        for t in tail_of(base):
+            add(t)
 
-        for text in self._head_candidates(base, tail_from, kanji_only):
+        for text in self._head_candidates(base, tail_from):
             add(text)
 
         # pure（単独で構成するもの）が最下位
-        if not kanji_only:
-            for p in self._pure_strict(base):
-                add(p)
+        for p in self._pure_strict(base):
+            add(p)
         return out
 
-    def _head_candidates(self, s: str, tail_from, kanji_only: bool) -> list[str]:
+    def _head_candidates(self, s: str, tail_from) -> list[str]:
         """首辞+ 尾辞? として読めるものを（首辞が 0 個のものは candidates が先に出す）、首辞の数が少ない順に出す（同じ数なら貪欲＝前から長い順）。
 
         BOUNDARY_KEY（'）は、首辞の切れ目を明示する。首辞は ' をまたげない。
@@ -159,8 +137,6 @@ class Interpreter:
             for L in range(min(hmax, n - i), 0, -1):
                 stroke = s[i : i + L]
                 for text, pb, has_kana, cont in c.compound.get(stroke, ()):
-                    if kanji_only and has_kana:
-                        continue
                     yield L, "compound", text, pb, cont
                 for ch in c.heads.get(stroke, ()):
                     yield L, "head", ch, "", True

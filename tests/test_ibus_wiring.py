@@ -145,7 +145,7 @@ def test_typing_shows_preedit_and_candidates(engine):
     assert engine.table.cands[:2] == ["あい", "旷"]  # 首辞 0 個（平仮名）が先頭
     assert engine.table.cands[-1] == "アイ"  # pure は最下位
     assert engine.table.labels[0] == "0" and engine.lookup_visible
-    assert engine.aux[1] is True and engine.aux[0].startswith("[和]")
+    assert engine.aux[1] is True and engine.aux[0].startswith("[預]")
 
 
 def test_space_commits_and_clears(engine):
@@ -208,14 +208,12 @@ def test_candidate_click_commits_by_page_position(engine):
     assert engine.committed == ["夕"]
 
 
-def test_mode_property_cycles_mode(engine):
-    from c01.core import MODE_LABELS, Mode
-
+def test_mode_property_cycles_configs(engine):
     engine.do_property_activate("mode", 0)  # 和漢混淆 → 直接入力
     assert press(engine, "a") is False  # 直接入力ではキーをアプリに返す
     engine.do_property_activate("mode", 0)  # → 漢字のみ
     type_keys(engine, "giru")
-    assert engine.aux[0].startswith(f"[{MODE_LABELS[Mode.KANJI]}]")
+    assert engine.aux[0].startswith("[蒼]")
     assert "去る" not in engine.table.cands  # 漢字のみでは 去る（仮名を含む）は出ない
 
 

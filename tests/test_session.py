@@ -2,13 +2,12 @@ from __future__ import annotations
 
 import pytest
 
-from c01.config import Config
-from c01.core import Mode
+from conftest import Config
 from c01.session import Key, Session
 
 
-def make(compiled, mode=Mode.HANWA, **cfg):
-    return Session(compiled, Config(**cfg), mode)
+def make(compiled, **cfg):
+    return Session(compiled, Config(**cfg))
 
 
 def typed(s: Session, keys: str):
@@ -165,8 +164,8 @@ def test_digit_uses_current_page(hepburn_compiled):
     assert s.handle(Key(char="1")).commit == expected
 
 
-def test_direct_mode_passes_everything(hepburn_compiled):
-    s = make(hepburn_compiled, Mode.DIRECT)
+def test_direct_config_passes_everything(hepburn_compiled):
+    s = make(hepburn_compiled, head=[])
     assert not s.handle(Key(char="a")).handled
     assert not s.handle(Key(char=",")).handled
 
@@ -178,24 +177,105 @@ def test_ctrl_keys_pass_through(s):
     assert s.buf == "hdi"
 
 
-def test_mode_key_cycles_and_clears(hepburn_compiled):
-    s = make(hepburn_compiled)
+def _config_set(tmp_path, monkeypatch, toml="", files=None):
+    """config.toml と、設定ファイル（configs/<名前>.toml）から ConfigSet を作る。"""
+    from c01.configset import ConfigSet
+
+    monkeypatch.setenv("C01_CONFIG_DIR", str(tmp_path / "cfg"))
+    from conftest import write_default_config
+
+    write_default_config(tmp_path / "cfg")  # 同梱の default は空なので、従来の内容のものを置く
+    (tmp_path / "cfg/config.toml").write_text(toml, encoding="utf-8")
+    for name, text in (files or {}).items():
+        (tmp_path / f"cfg/configs/{name}.toml").write_text(text, encoding="utf-8")
+    return ConfigSet(tmp_path / "cfg/config.toml")
+
+
+def _session_of(cs):
+    return Session(cs.compiled(0), cs.config(0), cs, 0)
+
+
+def test_mode_key_cycles_configs_and_clears(tmp_path, monkeypatch):
+    cs = _config_set(tmp_path, monkeypatch)  # 既定の configs = default, direct, blue
+    assert cs.ids == ["default", "direct", "blue"]
+    s = _session_of(cs)
+    assert s.name == "預"
     typed(s, "hdi")
     r = s.handle(Key(char="M", ctrl=True, shift=True))
-    assert r.handled and s.mode is Mode.DIRECT and s.buf == ""
+    assert r.handled and not r.error and s.name == "直" and s.direct and s.buf == ""
+    assert not s.handle(Key(char="a")).handled  # 直接入力: キーはアプリへ
     s.handle(Key(char="M", ctrl=True, shift=True))
-    assert s.mode is Mode.KANJI
+    assert s.name == "蒼" and not s.direct
     s.handle(Key(char="M", ctrl=True, shift=True))
-    assert s.mode is Mode.HANWA
+    assert s.name == "預" and s.index == 0
 
 
-def test_kanji_mode_has_no_kana_candidates(hepburn_compiled):
-    s = make(hepburn_compiled, Mode.KANJI)
+def test_kanji_config_has_no_kana_candidates(tmp_path, monkeypatch):
+    cs = _config_set(tmp_path, monkeypatch)
+    s = Session(cs.compiled(2), cs.config(2), cs, 2)
     typed(s, "giru")
     assert "去る" not in s.cands and not {"ぎる", "ギル"} & set(s.cands)
     typed(s, "z")
-    assert s.cands == []
-    assert press(s, "space").error
+    assert press(s, "space").error or s.cands  # z は倉頡の字にもなる
+
+
+def test_configs_in_config_toml_set_the_order_and_the_first_is_used(tmp_path, monkeypatch):
+    cs = _config_set(tmp_path, monkeypatch, 'configs = ["blue", "default"]\n')
+    assert cs.ids == ["blue", "default"] and cs.config(0).name == "蒼"
+
+
+def test_config_file_holds_only_the_differences_and_a_name(tmp_path, monkeypatch):
+    cs = _config_set(
+        tmp_path,
+        monkeypatch,
+        'page_size = 10\nhead = ["cangjie5"]\nconfigs = ["default", "mine"]\n',
+        {"mine": 'name = "私の設定"\ndescription = "ページを小さく"\npage_size = 3\n'},
+    )
+    base, mine = cs.config(0), cs.config(1)
+    assert base.page_size == 10 and mine.page_size == 3  # config.toml の値を、設定ファイルが上書きする
+    assert mine.name == "私の設定" and mine.description == "ページを小さく" and mine.head == ["cangjie5"]
+    s = _session_of(cs)
+    s.cycle_config()
+    assert s.page_size == 3 and s.name == "私の設定"  # 切り替えると、設定の値が変わる
+    s.cycle_config()
+    assert s.page_size == 10
+
+
+def test_config_without_name_uses_its_file_name(tmp_path, monkeypatch):
+    cs = _config_set(tmp_path, monkeypatch, 'configs = ["plain"]\n', {"plain": "page_size = 4\n"})
+    assert cs.config(0).name == "plain"
+
+
+def test_unknown_config_is_an_error(tmp_path, monkeypatch):
+    from c01.config import ConfigError
+
+    with pytest.raises(ConfigError):
+        _config_set(tmp_path, monkeypatch, 'configs = ["nowhere"]\n')
+
+
+def test_old_mode_item_is_rejected_with_a_hint(tmp_path, monkeypatch):
+    from c01.config import ConfigError
+
+    with pytest.raises(ConfigError, match="廃止"):
+        _config_set(tmp_path, monkeypatch, 'mode = "default"\n')
+
+
+def test_user_config_overrides_the_bundled_one_of_the_same_name(tmp_path, monkeypatch):
+    cs = _config_set(tmp_path, monkeypatch, "", {"blue": 'name = "蒼"\ntail = []\npure = []\n'})
+    assert cs.config(2).name == "蒼"
+
+
+def test_switching_to_a_broken_config_keeps_the_current_one(tmp_path, monkeypatch):
+    cs = _config_set(tmp_path, monkeypatch, 'configs = ["default", "broken"]\n', {"broken": 'head = ["no-such-table"]\n'})
+    s = _session_of(cs)
+    r = s.handle(Key(char="M", ctrl=True, shift=True))
+    assert r.handled and r.error and s.index == 0 and s.name == "預"
+
+
+def test_switching_compiles_each_config_separately(tmp_path, monkeypatch):
+    cs = _config_set(tmp_path, monkeypatch)
+    assert cs.compiled(0).tails and not cs.compiled(2).tails and cs.compiled(1).heads == {}
+    assert cs.compiled(2) is cs.compiled(2)  # 一度読んだものは使い回す
 
 
 def test_muhenkan_selects_pure_and_space_commits(s):
@@ -275,8 +355,8 @@ def test_muhenkan_cycles_through_the_pure_tables(tmp_path, monkeypatch):
     write_csv(tmp_path / "tail/t.csv", [("ka", "か")])
     write_csv(tmp_path / "pure/p1.csv", [("ka", "カ")])
     write_csv(tmp_path / "pure/p2.csv", [("ka", "ｶ")])
-    cfg = Config(tail="t", pure=["p1", "p2"], head=[], compound=[])
-    s = Session(compile_tables(cfg), cfg, Mode.HANWA)
+    cfg = Config(tail="t", pure=["p1", "p2"], head=["cangjie5"], compound=[])
+    s = Session(compile_tables(cfg), cfg)
     typed(s, "ka")
     assert s.cands[0] == "か"
     seen = []
@@ -306,7 +386,7 @@ def test_preedit_latin_and_map(hepburn_compiled):
     assert s.preedit == "hdi"
     from c01.tables import compile_tables
 
-    s2 = Session(compile_tables(Config(preedit="map")), Config(preedit="map"), Mode.HANWA)
+    s2 = Session(compile_tables(Config(preedit="map")), Config(preedit="map"))
     typed(s2, "hdi")
     assert s2.preedit == "竹木戈"
 
@@ -365,8 +445,8 @@ def _two_pures(tmp_path, monkeypatch, **cfg):
     write_csv(tmp_path / "pure/p1.csv", [("ka", "カ"), ("ta", "タ")])
     write_csv(tmp_path / "pure/p2.csv", [("ka", "ｶ")])
     write_csv(tmp_path / "pure/p3.csv", [("ka", "k")])
-    c = Config(tail="t", pure=["p1", "p2", "p3"], head=[], compound=[], **cfg)
-    return Session(compile_tables(c), c, Mode.HANWA)
+    c = Config(tail="t", pure=["p1", "p2", "p3"], head=["cangjie5"], compound=[], **cfg)
+    return Session(compile_tables(c), c)
 
 
 def test_digit_after_muhenkan_selects_pure_by_number(tmp_path, monkeypatch):

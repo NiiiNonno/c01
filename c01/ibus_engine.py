@@ -15,10 +15,10 @@ import sys
 from pathlib import Path
 
 from . import __version__, sound
-from .config import Config, ConfigError, cache_dir, default_config_path, load_config
-from .core import MODE_LABELS, MODE_ORDER, Mode
+from .config import Config, cache_dir, default_config_path
+from .configset import ConfigSet
 from .session import Key, Result, Session
-from .tables import Compiled, current_fingerprint, load_or_compile
+from .tables import Compiled
 
 log = logging.getLogger("c01")
 
@@ -65,47 +65,47 @@ def translate_key(keyname: str, char: str, shift: bool, ctrl: bool, alt: bool, s
 
 
 class Shared:
-    """設定とコンパイル済みの表。全部のエンジンで共有し、変わっていれば読み直す。"""
+    """設定の一覧とコンパイル済みの表。全部のエンジンで共有し、変わっていれば読み直す。
+    index は、いま使っている設定（モードキーで切り替える）。"""
 
     def __init__(self) -> None:
         self.config_path = default_config_path()
-        self.cfg: Config = Config()
-        self.compiled: Compiled | None = None
-        self.mode = Mode.HANWA
-        self._cfg_mtime = None
+        self.cs: ConfigSet | None = None
+        self.index = 0
+        self._sig: tuple | None = None
         self.error: str = ""
         self.refresh(force=True)
 
-    def _mtime(self):
-        try:
-            return self.config_path.stat().st_mtime_ns
-        except OSError:
-            return None
+    @property
+    def cfg(self) -> Config:
+        return self.cs.config(self.index)
+
+    @property
+    def compiled(self) -> Compiled:
+        return self.cs.compiled(self.index)
 
     def refresh(self, force: bool = False) -> bool:
         """変わっていれば読み直す。読み直したら True。失敗したら前のものを使い続ける。"""
         try:
-            m = self._mtime()
-            changed = force or m != self._cfg_mtime
-            cfg = self.cfg
-            if changed:
-                cfg = load_config(self.config_path)
-            fp = current_fingerprint(cfg)
-            if not changed and self.compiled is not None and fp == self.compiled.fingerprint:
-                return False
-            compiled = load_or_compile(cfg)
+            if self.cs is None or force or self.cs.signature() != self._sig:
+                cs = ConfigSet(self.config_path)
+                keep = self.cs.ids[self.index] if self.cs is not None else None
+                index = cs.ids.index(keep) if keep in cs.ids else 0
+                compiled = cs.compiled(index)  # 失敗したら、ここで例外（前の設定のまま）
+                self.cs, self.index, self._sig = cs, index, cs.signature()
+            else:
+                before = self.cs._compiled.get(self.index)
+                compiled = self.cs.compiled(self.index)
+                if compiled is before:
+                    return False
             for w in compiled.warnings:
                 log.warning("表: %s", w)
-            first = self.compiled is None
-            self.cfg, self.compiled, self._cfg_mtime = cfg, compiled, m
-            if first:
-                self.mode = Mode(cfg.mode)
             self.error = ""
             return True
-        except (ConfigError, OSError, Exception) as e:  # noqa: BLE001 - 入力が止まるよりは前の設定で続ける
+        except Exception as e:  # noqa: BLE001 - 入力が止まるよりは前の設定で続ける
             self.error = str(e)
             log.error("設定・表の読み込みに失敗: %s", e)
-            if self.compiled is None:
+            if self.cs is None:
                 raise
             return False
 
@@ -157,17 +157,17 @@ def main(argv: list[str] | None = None) -> int:
 
         def __init__(self, bus, object_path):
             super().__init__(connection=bus.get_connection(), object_path=object_path)
-            self._session = Session(shared.compiled, shared.cfg, shared.mode)
+            self._session = Session(shared.compiled, shared.cfg, shared.cs, shared.index)
             self._props = None
             self._make_properties()
 
         # --- 設定の読み直し -------------------------------------------
         def _sync(self) -> None:
             if shared.refresh():
-                self._session = Session(shared.compiled, shared.cfg, shared.mode)
+                self._session = Session(shared.compiled, shared.cfg, shared.cs, shared.index)
                 log.info("設定・表を読み直しました")
-            else:
-                self._session.mode = shared.mode
+            elif self._session.index != shared.index:
+                self._session.switch_config(shared.index)
 
         # --- 画面 -----------------------------------------------------
         def _text(self, s: str):
@@ -181,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
                     prop_type=IBus.PropType.NORMAL,
                     label=self._text(self._mode_label()),
                     icon="",
-                    tooltip=self._text("入力モード（押すと切り替え）"),
+                    tooltip=self._text("設定（モード）の切り替え（押すと次の設定）"),
                     sensitive=True,
                     visible=True,
                     state=IBus.PropState.UNCHECKED,
@@ -193,7 +193,7 @@ def main(argv: list[str] | None = None) -> int:
                 self._props = None
 
         def _mode_label(self) -> str:
-            return MODE_LABELS[self._session.mode]
+            return self._session.name
 
         def _update_mode_prop(self) -> None:
             if self._props is None:
@@ -248,7 +248,7 @@ def main(argv: list[str] | None = None) -> int:
                 if state & mask_release:
                     return False
                 s = self._session
-                mode_before = s.mode
+                index_before = s.index
                 name = IBus.keyval_name(keyval) or ""
                 u = IBus.keyval_to_unicode(keyval)
                 key = translate_key(
@@ -260,8 +260,8 @@ def main(argv: list[str] | None = None) -> int:
                     bool(state & mask_super),
                 )
                 r = s.handle(key)
-                if s.mode is not mode_before:
-                    shared.mode = s.mode
+                if s.index != index_before:
+                    shared.index = s.index
                     self._update_mode_prop()
                 return self._apply(r)
             except Exception:  # noqa: BLE001 - 例外でキー入力が止まらないように
@@ -308,8 +308,8 @@ def main(argv: list[str] | None = None) -> int:
         def do_property_activate(self, prop_name, state):
             if prop_name == "mode":
                 s = self._session
-                s.cycle_mode()
-                shared.mode = s.mode
+                s.cycle_config()
+                shared.index = s.index
                 self._update_mode_prop()
                 self._refresh()
 
