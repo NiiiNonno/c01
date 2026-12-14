@@ -177,26 +177,22 @@ def test_ctrl_keys_pass_through(s):
     assert s.buf == "hdi"
 
 
-def _config_set(tmp_path, monkeypatch, toml="", files=None):
-    """config.toml と、設定ファイル（configs/<名前>.toml）から ConfigSet を作る。"""
-    from c01.configset import ConfigSet
+def _mode_set(tmp_path, monkeypatch, top="", modes=None):
+    """config.toml（最上位の設定 top と、[mode.*] の部分 modes）から ModeSet を作る。"""
+    from c01.modeset import ModeSet
+    from conftest import DEFAULT_MODES, write_default_config
 
     monkeypatch.setenv("C01_CONFIG_DIR", str(tmp_path / "cfg"))
-    from conftest import write_default_config
-
-    write_default_config(tmp_path / "cfg")  # 同梱の default は空なので、従来の内容のものを置く
-    (tmp_path / "cfg/config.toml").write_text(toml, encoding="utf-8")
-    for name, text in (files or {}).items():
-        (tmp_path / f"cfg/configs/{name}.toml").write_text(text, encoding="utf-8")
-    return ConfigSet(tmp_path / "cfg/config.toml")
+    write_default_config(tmp_path / "cfg", top, DEFAULT_MODES if modes is None else modes)
+    return ModeSet(tmp_path / "cfg/config.toml")
 
 
 def _session_of(cs):
     return Session(cs.compiled(0), cs.config(0), cs, 0)
 
 
-def test_mode_key_cycles_configs_and_clears(tmp_path, monkeypatch):
-    cs = _config_set(tmp_path, monkeypatch)  # 既定の configs = default, direct, blue
+def test_mode_key_cycles_modes_and_clears(tmp_path, monkeypatch):
+    cs = _mode_set(tmp_path, monkeypatch)
     assert cs.ids == ["default", "direct", "blue"]
     s = _session_of(cs)
     assert s.name == "預"
@@ -210,8 +206,8 @@ def test_mode_key_cycles_configs_and_clears(tmp_path, monkeypatch):
     assert s.name == "預" and s.index == 0
 
 
-def test_kanji_config_has_no_kana_candidates(tmp_path, monkeypatch):
-    cs = _config_set(tmp_path, monkeypatch)
+def test_kanji_mode_has_no_kana_candidates(tmp_path, monkeypatch):
+    cs = _mode_set(tmp_path, monkeypatch)
     s = Session(cs.compiled(2), cs.config(2), cs, 2)
     typed(s, "giru")
     assert "去る" not in s.cands and not {"ぎる", "ギル"} & set(s.cands)
@@ -219,61 +215,79 @@ def test_kanji_config_has_no_kana_candidates(tmp_path, monkeypatch):
     assert press(s, "space").error or s.cands  # z は倉頡の字にもなる
 
 
-def test_configs_in_config_toml_set_the_order_and_the_first_is_used(tmp_path, monkeypatch):
-    cs = _config_set(tmp_path, monkeypatch, 'configs = ["blue", "default"]\n')
-    assert cs.ids == ["blue", "default"] and cs.config(0).name == "蒼"
-
-
-def test_config_file_holds_only_the_differences_and_a_name(tmp_path, monkeypatch):
-    cs = _config_set(
-        tmp_path,
-        monkeypatch,
-        'page_size = 10\nhead = ["cangjie5"]\nconfigs = ["default", "mine"]\n',
-        {"mine": 'name = "私の設定"\ndescription = "ページを小さく"\npage_size = 3\n'},
+def test_order_sets_the_sequence_and_the_first_is_used(tmp_path, monkeypatch):
+    modes = (
+        '[mode.c]\nname = "丙"\n'  # order が無いものは最後
+        '[mode.a]\norder = 2\nname = "甲"\n'
+        '[mode.b]\norder = 1\nname = "乙"\nhead = ["cangjie5"]\n'
     )
+    cs = _mode_set(tmp_path, monkeypatch, modes=modes)
+    assert cs.ids == ["b", "a", "c"] and cs.config(0).name == "乙"
+
+
+def test_mode_table_holds_only_the_differences_and_a_name(tmp_path, monkeypatch):
+    modes = (
+        '[mode.default]\norder = 0\n'
+        '[mode.mine]\norder = 1\nname = "私の mode"\ndescription = "ページを小さく"\npage_size = 3\n'
+    )
+    cs = _mode_set(tmp_path, monkeypatch, 'page_size = 10\nhead = ["cangjie5"]\n', modes)
     base, mine = cs.config(0), cs.config(1)
-    assert base.page_size == 10 and mine.page_size == 3  # config.toml の値を、設定ファイルが上書きする
-    assert mine.name == "私の設定" and mine.description == "ページを小さく" and mine.head == ["cangjie5"]
+    assert base.page_size == 10 and mine.page_size == 3  # 最上位の値を、mode の表が上書きする
+    assert mine.name == "私の mode" and mine.description == "ページを小さく" and mine.head == ["cangjie5"]
     s = _session_of(cs)
-    s.cycle_config()
-    assert s.page_size == 3 and s.name == "私の設定"  # 切り替えると、設定の値が変わる
-    s.cycle_config()
+    s.cycle_mode()
+    assert s.page_size == 3 and s.name == "私の mode"  # 切り替えると、設定の値が変わる
+    s.cycle_mode()
     assert s.page_size == 10
 
 
-def test_config_without_name_uses_its_file_name(tmp_path, monkeypatch):
-    cs = _config_set(tmp_path, monkeypatch, 'configs = ["plain"]\n', {"plain": "page_size = 4\n"})
+def test_mode_without_name_uses_its_id(tmp_path, monkeypatch):
+    cs = _mode_set(tmp_path, monkeypatch, modes="[mode.plain]\npage_size = 4\n")
     assert cs.config(0).name == "plain"
 
 
-def test_unknown_config_is_an_error(tmp_path, monkeypatch):
+def test_bundled_modes_are_used_when_config_has_no_mode(tmp_path, monkeypatch):
+    from c01.modeset import ModeSet
+
+    monkeypatch.setenv("C01_CONFIG_DIR", str(tmp_path / "cfg"))  # config.toml が無い
+    cs = ModeSet()
+    assert cs.ids[:3] == ["default", "direct", "blue"]
+
+
+def test_own_modes_replace_the_bundled_ones(tmp_path, monkeypatch):
+    cs = _mode_set(tmp_path, monkeypatch, modes='[mode.only]\nhead = ["cangjie5"]\n')
+    assert cs.ids == ["only"]
+
+
+def test_old_configs_and_mode_items_are_rejected_with_a_hint(tmp_path, monkeypatch):
     from c01.config import ConfigError
 
-    with pytest.raises(ConfigError):
-        _config_set(tmp_path, monkeypatch, 'configs = ["nowhere"]\n')
+    for top in ('configs = ["default"]\n', 'mode = "default"\n'):
+        with pytest.raises(ConfigError, match="廃止"):
+            _mode_set(tmp_path, monkeypatch, top=top, modes="")
 
 
-def test_old_mode_item_is_rejected_with_a_hint(tmp_path, monkeypatch):
+def test_mode_table_rejects_unknown_items_and_bad_order(tmp_path, monkeypatch):
     from c01.config import ConfigError
 
-    with pytest.raises(ConfigError, match="廃止"):
-        _config_set(tmp_path, monkeypatch, 'mode = "default"\n')
+    for modes in ('[mode.a]\nzzz = 1\n', '[mode.a]\norder = "x"\n'):
+        with pytest.raises(ConfigError):
+            _mode_set(tmp_path, monkeypatch, modes=modes)
 
 
-def test_user_config_overrides_the_bundled_one_of_the_same_name(tmp_path, monkeypatch):
-    cs = _config_set(tmp_path, monkeypatch, "", {"blue": 'name = "蒼"\ntail = []\npure = []\n'})
-    assert cs.config(2).name == "蒼"
-
-
-def test_switching_to_a_broken_config_keeps_the_current_one(tmp_path, monkeypatch):
-    cs = _config_set(tmp_path, monkeypatch, 'configs = ["default", "broken"]\n', {"broken": 'head = ["no-such-table"]\n'})
+def test_switching_to_a_broken_mode_keeps_the_current_one(tmp_path, monkeypatch):
+    modes = (
+        '[mode.default]\norder = 0\nname = "預"\nhead = ["cangjie5"]\n'
+        '[mode.broken]\norder = 1\nhead = ["no-such-table"]\n'
+    )
+    cs = _mode_set(tmp_path, monkeypatch, modes=modes)
     s = _session_of(cs)
     r = s.handle(Key(char="M", ctrl=True, shift=True))
     assert r.handled and r.error and s.index == 0 and s.name == "預"
 
 
-def test_switching_compiles_each_config_separately(tmp_path, monkeypatch):
-    cs = _config_set(tmp_path, monkeypatch)
+def test_switching_compiles_each_mode_separately(tmp_path, monkeypatch):
+    cs = _mode_set(tmp_path, monkeypatch)
     assert cs.compiled(0).tails and not cs.compiled(2).tails and cs.compiled(1).heads == {}
     assert cs.compiled(2) is cs.compiled(2)  # 一度読んだものは使い回す
 

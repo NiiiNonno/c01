@@ -1,11 +1,8 @@
 # C01 の設定。~/.config/c01/config.toml に置く（このファイルは見本。書いた項目だけが効く）。
 # 表（CSV・テキスト）を変えたあとは `c01 compile` を実行する。ibus は次にその入力欄へ移ったときに読み直す。
 
-# 設定（config）の一覧。モードキー（mode_keys）で、この順に切り替える。先頭が起動時のもの。
-# 名前は、設定ファイル <名前>.toml のこと（~/.config/c01/configs/ か ~/.local/share/c01/config/ か、同梱の data/config/）。
-# 設定ファイルには、この config.toml との差だけを書く。name（表示する名前）と description（説明）も書ける。
-# 同梱: default・direct（head が空＝直接入力）・blue（漢字のみ）・kure・max
-configs = ["default", "direct", "blue"]
+# 最上位の項目は、すべての mode に共通の設定。mode ごとの違いは、このファイルの末尾にある [mode.<名前>] の表に書く。
+# モードキー（mode_keys）で、各 mode の order の小さい順に切り替える（先頭が起動時）。
 
 # 首辞になる字の表（data/head/<名前>.csv）。倉頡表・追加字。左から順に優先される。空（既定）なら直接入力
 head = ["cangjie5", "cangjie-supplement"]
@@ -54,3 +51,25 @@ pure_keys = ["Muhenkan"]
 # 真なら、pure の表で読めない文字があっても、その表を飛ばさず、打ったままの文字で残す（kataqana → カタqアナ）。
 # 無変換を押す回数が表ごとに決まる。偽なら、全部読めた表だけが並ぶ（押す回数が打鍵によって変わる）
 pure_force = true
+
+# ---- mode（モード）。最上位の設定との差だけを書く。name・description・order も書ける ----
+# [mode.<名前>] を1つも書かないと、同梱の mode（default・direct・blue・kure・max）が使われる。
+# 書いたら、同梱のものは使われない。
+
+[mode.default]
+order = 0
+name = "預"
+tail = ["hiragana-hepburn"]
+pure = ["katakana-hepburn"]
+
+[mode.direct]
+order = 1
+name = "直"
+head = []          # 首辞が空なら直接入力
+
+[mode.blue]
+order = 2
+name = "蒼"
+description = "漢字のみ"
+tail = []
+pure = []

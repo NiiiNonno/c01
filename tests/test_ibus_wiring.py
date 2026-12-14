@@ -208,7 +208,7 @@ def test_candidate_click_commits_by_page_position(engine):
     assert engine.committed == ["夕"]
 
 
-def test_mode_property_cycles_configs(engine):
+def test_mode_property_cycles_modes(engine):
     engine.do_property_activate("mode", 0)  # 和漢混淆 → 直接入力
     assert press(engine, "a") is False  # 直接入力ではキーをアプリに返す
     engine.do_property_activate("mode", 0)  # → 漢字のみ

@@ -42,13 +42,9 @@ class ConfigError(Exception):
 
 @dataclass
 class Config:
-    # 設定（config）の一覧。モードキーで、この順に切り替える。先頭が起動時のもの。
-    #   名前は、設定ファイル（configs/<名前>.toml。~/.config/c01/ か、同梱の data/config/）。
-    #   そこには、この config.toml との差だけを書く。同梱は default・direct（head が空＝直接入力）・blue（漢字のみ）・kure・max
-    configs: list[str] = field(default_factory=lambda: ["default", "direct", "blue"])
-    # 設定の名前と説明（設定ファイルに書く。名前は、書かなければファイル名）
-    name: str = ""
-    description: str = ""
+    # mode（モード）の名前と説明（mode の表に書く。名前は、書かなければ mode の名前）
+    name: str = field(default="", metadata={"internal": True})
+    description: str = field(default="", metadata={"internal": True})
     # head: 首辞になる字の表（data/head/<名前>.csv）。倉頡表・追加字。左から順に優先される。
     #   空（既定）なら、直接入力（キーをそのままアプリに渡す。表は読み込まない）
     head: list[str] = field(default_factory=list)
@@ -84,6 +80,7 @@ class Config:
     pure_force: bool = True
     # 読み込み時の注意・設定のファイル名（設定ファイルの項目ではない）
     notes: list[str] = field(default_factory=list, metadata={"internal": True})
+    # この設定の mode の名前（キャッシュのファイル名にも使う）
     id: str = field(default="default", metadata={"internal": True})
 
     def __post_init__(self) -> None:
@@ -91,7 +88,7 @@ class Config:
 
     def normalize(self) -> None:
         """tail・pure・head・compound は、1つだけなら文字列でも書ける。"""
-        for name in ("tail", "pure", "head", "compound", "configs"):
+        for name in ("tail", "pure", "head", "compound"):
             v = getattr(self, name)
             if isinstance(v, str):
                 setattr(self, name, [v] if v else [])
@@ -105,8 +102,6 @@ class Config:
         self.normalize()
         if not self.name:
             self.name = self.id
-        if not self.configs:
-            raise ConfigError("configs には設定の名前を1つ以上書いてください")
         if self.direct:
             return  # 直接入力（head が空）は、表を使わない
         if self.script not in SCRIPT_NAMES:
@@ -129,70 +124,76 @@ def read_toml(p: Path) -> dict:
         raise ConfigError(f"{p}: {e}") from e
 
 
-def config_dirs() -> list[Path]:
-    """設定ファイル（<名前>.toml）を探す場所。利用者の設定、利用者のデータ、同梱の順。"""
-    return [user_config_dir() / "configs", user_data_dir() / "config", BUNDLED_DATA / "config"]
-
-
-def find_config_file(config_id: str) -> Path:
-    tried = []
-    for d in config_dirs():
-        p = d / f"{config_id}.toml"
-        tried.append(str(p))
-        if p.exists():
-            return p
-    raise ConfigError(f"設定 {config_id!r} が見つかりません。探した場所: {', '.join(tried)}")
-
-
-def list_config_ids() -> list[str]:
-    names: set[str] = set()
-    for d in config_dirs():
-        if d.is_dir():
-            names.update(e.stem for e in d.glob("*.toml"))
-    return sorted(names)
+# mode の表だけに書ける項目（config.toml の最上位には書けない）
+MODE_KEYS = {"name", "description", "order"}
 
 
 def _known_keys() -> set[str]:
+    """config.toml の最上位に書ける項目（設定の項目）。"""
     return {f.name for f in fields(Config) if not f.metadata.get("internal")}
 
 
-def check_keys(raw: dict, p: Path, *, allow: set[str] | None = None) -> None:
-    if "mode" in raw:
+def bundled_modes() -> dict[str, dict]:
+    """同梱の mode（c01/data/modes.toml の [mode.*]）。"""
+    p = BUNDLED_DATA / "modes.toml"
+    return dict(read_toml(p).get("mode", {})) if p.exists() else {}
+
+
+def check_keys(raw: dict, p: Path) -> None:
+    """config.toml の中身の検査。mode の表の中身は、mode ごとに検査する。"""
+    if "configs" in raw:
         raise ConfigError(
-            f"{p}: mode は廃止しました。モードは設定（config）に一本化されました。"
-            "configs = [\"default\", \"direct\", \"blue\"] のように、設定の名前を並べてください"
+            f"{p}: configs は廃止しました。mode（モード）は [mode.<名前>] の表に書き、"
+            "順序は各 mode の order で決めます"
         )
-    known = _known_keys() if allow is None else allow
-    unknown = set(raw) - known
+    if "mode" in raw and not isinstance(raw["mode"], dict):
+        raise ConfigError(
+            f"{p}: mode は表です。[mode.<名前>] のように、mode ごとに書いてください（mode = \"…\" は廃止しました）"
+        )
+    unknown = set(raw) - _known_keys() - {"mode"}
     if unknown:
-        raise ConfigError(f"{p}: 未知の設定項目 {sorted(unknown)}（使えるのは {sorted(known)}）")
+        raise ConfigError(f"{p}: 未知の設定項目 {sorted(unknown)}（使えるのは {sorted(_known_keys())} と [mode.<名前>]）")
+    for mid, m in raw.get("mode", {}).items():
+        if not isinstance(m, dict):
+            raise ConfigError(f"{p}: mode.{mid} は表です")
+        bad = set(m) - _known_keys() - MODE_KEYS
+        if bad:
+            raise ConfigError(f"{p}: mode.{mid} に未知の項目 {sorted(bad)}（使えるのは {sorted(_known_keys() | MODE_KEYS)}）")
+        if not isinstance(m.get("order", 0), (int, float)) or isinstance(m.get("order"), bool):
+            raise ConfigError(f"{p}: mode.{mid} の order は数")
 
 
-def build_config(base_raw: dict, config_id: str) -> Config:
-    """config.toml の内容（base_raw）に、設定ファイル <config_id>.toml の差を重ねた設定。"""
-    p = find_config_file(config_id)
-    raw = read_toml(p)
-    check_keys(raw, p, allow=_known_keys() - {"configs"})
-    merged = {k: v for k, v in base_raw.items() if k != "configs"}
-    merged.update(raw)
+def read_modes(raw: dict) -> dict[str, dict]:
+    """有効な mode を、切り替える順（order の小さい順。order が無いものは最後、書いた順）に。
+    config.toml に [mode.*] が1つも無ければ、同梱の mode。"""
+    modes = dict(raw.get("mode") or bundled_modes())
+    if not modes:
+        raise ConfigError("mode が1つもありません。[mode.<名前>] を書いてください")
+    inf = float("inf")
+    return dict(sorted(modes.items(), key=lambda kv: kv[1].get("order", inf)))
+
+
+def build_config(base_raw: dict, mode_id: str, mode_raw: dict) -> Config:
+    """config.toml の設定（base_raw）に、mode の表（mode_raw）を重ねた設定。"""
+    merged = {k: v for k, v in base_raw.items() if k != "mode"}
+    merged.update({k: v for k, v in mode_raw.items() if k != "order"})
     cfg = Config(**merged)
-    cfg.configs = list(base_raw.get("configs", Config().configs))
-    cfg.id = config_id
+    cfg.id = mode_id
     cfg.normalize()
     cfg.validate()
     return cfg
 
 
-def load_config(path: str | os.PathLike | None = None, config_id: str | None = None) -> Config:
-    """config.toml を読み、設定 config_id（なければ configs の先頭）の差を重ねた設定を返す。"""
+def load_config(path: str | os.PathLike | None = None, mode_id: str | None = None) -> Config:
+    """config.toml を読み、mode（なければ先頭の mode）の設定を返す。"""
     p = Path(path) if path else default_config_path()
     raw = read_toml(p) if p.exists() else {}
     check_keys(raw, p)
-    base = Config(**raw)
-    base.normalize()
-    if not base.configs:
-        raise ConfigError(f"{p}: configs には設定の名前を1つ以上書いてください")
-    return build_config(raw, config_id or base.configs[0])
+    modes = read_modes(raw)
+    mid = mode_id or next(iter(modes))
+    if mid not in modes:
+        raise ConfigError(f"mode {mid!r} がありません（あるのは {', '.join(modes)}）")
+    return build_config(raw, mid, modes[mid])
 
 
 _OTHER_DIR = {"tail": "pure", "pure": "tail"}

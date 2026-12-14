@@ -1,0 +1,56 @@
+# 同梱の mode（モード）。~/.config/c01/config.toml に [mode.*] が1つも無いときに使われる。
+# モードキーで、order の小さい順に切り替わる（先頭が起動時）。
+# 各 mode には、config.toml の項目との差だけを書く。name（表示名）・description（説明）・order（順序）も書ける。
+# 自分の mode を [mode.<名前>] に書くと、同梱のものは使われない（必要なものは写して使う）。
+
+[mode.default]
+order = 0
+name = "預"
+description = "倉頡（常字少詞）–赫平・赫片"
+
+head = ["cangjie5", "cangjie-supplement"]
+tail = ["hiragana-hepburn"]
+compound = ["default", "verbs", "adjectives"]
+pure = ["katakana-hepburn"]
+
+[mode.direct]
+order = 1
+name = "直"
+description = "直輸入"
+head = []
+
+[mode.blue]
+order = 2
+name = "蒼"
+description = "倉頡（凡字和詞）・小英・大英・大平・爾片・二벌・羅諺・阿假"
+
+head = ["cangjie5", "cangjie-supplement", "cangjie-symbol"]
+tail = []
+compound = ["sudachi/jukugo-small", "sudachi/jukugo-core", "sudachi/jukugo-notcore", "sudachi/name-small"]
+pure = []
+
+[mode.kure]
+order = 3
+name = "呉"
+description = "倉頡（凡字和詞）–小平・爾片・小英・大英・大平・大片・羅諺・阿假"
+
+head = ["cangjie5", "cangjie-supplement", "cangjie-symbol"]
+tail = ["hiragana-min"]
+compound = ["default", "verbs", "adjectives", "sudachi/jukugo-small", "sudachi/jukugo-core", "sudachi/jukugo-notcore", "sudachi/name-small"]
+pure = ["katakana-raikdis", "english", "english-capital", "hiragana-max", "katakana-max", "hangul-romaja", "ainu"]
+
+[mode.max]
+order = 4
+name = "大"
+description = "倉頡（全字全詞）–小平–二벌–羅諺–阿假・小英・大英・赫平・爾片・二벌・羅諺・大平・大片・阿假"
+
+head = ["cangjie5", "cangjie-supplement", "cangjie-symbol", "cangjie-katakana"]
+tail = ["hiragana-min", "hangul-dubeolsik", "hangul-romaja", "ainu"]
+compound = ["default", "verbs", "adjectives", "sudachi/jukugo-small", "sudachi/jukugo-core", "sudachi/jukugo-notcore", "sudachi/name-small", "sudachi/name-core", "sudachi/name-notcore"]
+pure = ["english", "english-capital", "katakana-hepburn", "katakana-raikdis", "hangul-dubeolsik", "hangul-romaja", "hiragana-max", "katakana-max", "ainu"]
+
+# 候補窓の1ページの件数（1〜10。数字キー 0〜9 が使える）
+page_size = 10
+
+# 首辞のあとに尾辞が続く候補で、1つの打鍵長につき出す字の最大数（全体が1字で読める候補には効かない）
+max_split_kanji = 3

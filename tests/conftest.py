@@ -21,20 +21,36 @@ TEST_DEFAULTS = {
 }
 
 
-DEFAULT_TOML = """name = "預"
+DEFAULT_MODES = """
+[mode.default]
+order = 0
+name = "預"
 description = "倉頡（常字少詞）–赫平・赫片"
-
 head = ["cangjie5", "cangjie-supplement"]
 tail = ["hiragana-hepburn"]
 compound = ["default", "verbs", "adjectives"]
 pure = ["katakana-hepburn"]
+
+[mode.direct]
+order = 1
+name = "直"
+head = []
+
+[mode.blue]
+order = 2
+name = "蒼"
+head = ["cangjie5", "cangjie-supplement"]
+tail = []
+compound = ["default", "verbs", "adjectives"]
+pure = []
 """
 
 
-def write_default_config(cfg_dir: Path) -> None:
-    """同梱の default は空なので、テストでは、従来の既定の内容の default を利用者の設定として置く。"""
-    (cfg_dir / "configs").mkdir(parents=True, exist_ok=True)
-    (cfg_dir / "configs/default.toml").write_text(DEFAULT_TOML, encoding="utf-8")
+def write_default_config(cfg_dir: Path, top: str = "", modes: str = DEFAULT_MODES) -> None:
+    """テストでは、利用者の config.toml に、従来の既定の内容の mode（default・direct・blue）を置く。
+    top は最上位の設定（mode の表より前に書く）、modes は [mode.*] の部分。"""
+    cfg_dir.mkdir(parents=True, exist_ok=True)
+    (cfg_dir / "config.toml").write_text(top + "\n" + modes, encoding="utf-8")
 
 
 def Config(**kw) -> _Config:  # noqa: N802 - テストでは Config(...) と同じように使う

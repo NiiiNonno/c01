@@ -16,7 +16,7 @@ from pathlib import Path
 
 from . import __version__, sound
 from .config import Config, cache_dir, default_config_path
-from .configset import ConfigSet
+from .modeset import ModeSet
 from .session import Key, Result, Session
 from .tables import Compiled
 
@@ -65,12 +65,12 @@ def translate_key(keyname: str, char: str, shift: bool, ctrl: bool, alt: bool, s
 
 
 class Shared:
-    """設定の一覧とコンパイル済みの表。全部のエンジンで共有し、変わっていれば読み直す。
-    index は、いま使っている設定（モードキーで切り替える）。"""
+    """mode の一覧とコンパイル済みの表。全部のエンジンで共有し、変わっていれば読み直す。
+    index は、いま使っている mode（モードキーで切り替える）。"""
 
     def __init__(self) -> None:
         self.config_path = default_config_path()
-        self.cs: ConfigSet | None = None
+        self.cs: ModeSet | None = None
         self.index = 0
         self._sig: tuple | None = None
         self.error: str = ""
@@ -88,7 +88,7 @@ class Shared:
         """変わっていれば読み直す。読み直したら True。失敗したら前のものを使い続ける。"""
         try:
             if self.cs is None or force or self.cs.signature() != self._sig:
-                cs = ConfigSet(self.config_path)
+                cs = ModeSet(self.config_path)
                 keep = self.cs.ids[self.index] if self.cs is not None else None
                 index = cs.ids.index(keep) if keep in cs.ids else 0
                 compiled = cs.compiled(index)  # 失敗したら、ここで例外（前の設定のまま）
@@ -167,7 +167,7 @@ def main(argv: list[str] | None = None) -> int:
                 self._session = Session(shared.compiled, shared.cfg, shared.cs, shared.index)
                 log.info("設定・表を読み直しました")
             elif self._session.index != shared.index:
-                self._session.switch_config(shared.index)
+                self._session.switch_mode(shared.index)
 
         # --- 画面 -----------------------------------------------------
         def _text(self, s: str):
@@ -181,7 +181,7 @@ def main(argv: list[str] | None = None) -> int:
                     prop_type=IBus.PropType.NORMAL,
                     label=self._text(self._mode_label()),
                     icon="",
-                    tooltip=self._text("設定（モード）の切り替え（押すと次の設定）"),
+                    tooltip=self._text("モードの切り替え（押すと次のモード）"),
                     sensitive=True,
                     visible=True,
                     state=IBus.PropState.UNCHECKED,
@@ -308,7 +308,7 @@ def main(argv: list[str] | None = None) -> int:
         def do_property_activate(self, prop_name, state):
             if prop_name == "mode":
                 s = self._session
-                s.cycle_config()
+                s.cycle_mode()
                 shared.index = s.index
                 self._update_mode_prop()
                 self._refresh()

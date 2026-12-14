@@ -9,7 +9,7 @@ from __future__ import annotations
 from dataclasses import dataclass
 
 from .config import Config
-from .configset import ConfigSet
+from .modeset import ModeSet
 from .core import Interpreter
 from .tables import Compiled
 
@@ -55,13 +55,13 @@ def parse_key_spec(spec: str) -> tuple[bool, bool, bool, bool, str]:
 
 
 class Session:
-    """configset があれば、モードキーで、その中の設定（config）を順に切り替える。
+    """modeset があれば、モードキーで、その中の mode を順に切り替える。
 
-    compiled・config は、いまの（index 番目の）設定のもの。
+    compiled・config は、いまの（index 番目の）mode のもの。
     """
 
-    def __init__(self, compiled: Compiled, config: Config, configset: ConfigSet | None = None, index: int = 0):
-        self.configset = configset
+    def __init__(self, compiled: Compiled, config: Config, modeset: ModeSet | None = None, index: int = 0):
+        self.modeset = modeset
         self.index = index
         self.buf = ""
         self.cands: list[str] = []
@@ -85,7 +85,7 @@ class Session:
 
     @property
     def name(self) -> str:
-        """いまの設定の名前（画面に出す）。"""
+        """いまの mode の名前（画面に出す）。"""
         return self.cfg.name or self.cfg.id
 
     # --- 画面に出す状態 ------------------------------------------------
@@ -160,12 +160,12 @@ class Session:
                 return True
         return False
 
-    def cycle_config(self) -> bool:
-        """次の設定へ。切り替えられなければ（表が読めないなど）、いまのままで False。"""
-        return self.switch_config(self.index + 1)
+    def cycle_mode(self) -> bool:
+        """次の mode へ。切り替えられなければ（表が読めないなど）、いまのままで False。"""
+        return self.switch_mode(self.index + 1)
 
-    def switch_config(self, index: int) -> bool:
-        cs = self.configset
+    def switch_mode(self, index: int) -> bool:
+        cs = self.modeset
         if cs is None or len(cs) <= 1:
             self.reset()
             return True
@@ -197,7 +197,7 @@ class Session:
     # --- キー入力 ------------------------------------------------------
     def handle(self, key: Key) -> Result:
         if self._is_mode_key(key):
-            return Result(handled=True, error=not self.cycle_config())
+            return Result(handled=True, error=not self.cycle_mode())
 
         if self.direct:
             return Result(handled=False)

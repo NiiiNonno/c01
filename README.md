@@ -71,38 +71,50 @@
 
 `-` による片仮名への切り替えはありません。**`z` は特別なキーではなく**、倉頡などの表のコードや、仮名表の一部としてだけ使われます。
 
-### 設定（config）の切り替え
+### モード（mode）の切り替え
 
-「モード」は、設定（config）の違いに一本化されました。`config.toml` の `configs` に、設定の名前を並べます。**モードキー（既定は Ctrl+Shift+M）で、この順に切り替わり**、先頭が起動時のものです。
+設定（config）と、モード（mode）は別のものです。**config は `~/.config/c01/config.toml` の1つだけ**で、最上位に、共通の設定を書きます。**mode は、同じファイルの `[mode.<名前>]` の表**で、config との差だけを書きます。`name`（画面に出す名前。なければ `<名前>`）と `description`（説明）、`order`（順序）も書けます。
+
+**モードキー（既定は Ctrl+Shift+M）で、`order` の小さい順に切り替わり**、先頭が起動時のものです。`order` の無い mode は最後で、書いた順です。
 
 ```toml
-configs = ["default", "direct", "blue"]   # 既定
+# 最上位: すべての mode に共通の設定（mode の表より前に書く）
+page_size = 10
+head = ["cangjie5", "cangjie-supplement"]
+
+[mode.default]
+order = 0
+name = "預"
+tail = ["hiragana-hepburn"]
+compound = ["default", "verbs", "adjectives"]
+pure = ["katakana-hepburn"]
+
+[mode.direct]
+order = 1
+name = "直"
+head = []            # 首辞が空なら直接入力
+
+[mode.blue]
+order = 2
+name = "蒼"
+tail = []            # 仮名の表が無いので、首辞の字と、仮名を含まない熟語だけ
+pure = []
 ```
 
-名前は、設定ファイル `<名前>.toml` のことです。置き場所は、次の順に探します: `~/.config/c01/configs/`、`~/.local/share/c01/config/`、同梱の `c01/data/config/`。**設定ファイルには、`config.toml` との差だけ**を書きます（`config.toml` の項目に、その設定ファイルの項目が重なる）。`name`（画面に出す名前。なければファイル名）と `description`（説明）も書けます。
+`head`・`tail`・`compound`・`pure` の既定は**空**です。**`head` が空なら直接入力**（キーをそのままアプリに渡し、表は読みません）なので、何も書かない mode は直接入力になります。
 
-同梱の設定:
+`config.toml` に `[mode.*]` が1つも無いときは、同梱の mode（`c01/data/modes.toml`）が使われます。
 
 | 名前 | 名前（表示） | 内容 |
 |---|---|---|
-| `default` | 預 | 中身は空（コメントアウトした見本つき）。`config.toml` の内容がそのまま使われる |
-| `direct` | 直 | `head = []`（首辞が空なら直接入力。キーをそのままアプリに渡す。表は読まない） |
-| `blue` | 蒼 | 漢字のみ（`tail = []`、`pure = []`。首辞の字と、仮名を含まない熟語だけ） |
-| `kure`・`max` | 呉・大 | 表を多く使う設定の例 |
+| `default` | 預 | 倉頡（常字少詞）と、平仮名・片仮名 |
+| `direct` | 直 | 直接入力 |
+| `blue` | 蒼 | 漢字のみ（首辞の字と、仮名を含まない熟語。熟語は Sudachi） |
+| `kure`・`max` | 呉・大 | 表を多く使う mode の例 |
 
-`head`・`tail`・`compound`・`pure` の既定は**空**です。**`head` が空なら直接入力**（キーをそのままアプリに渡し、表は読みません）なので、何も書かない設定は直接入力になります。
+自分の `[mode.*]` を1つでも書くと、同梱の mode は使われません（必要なものは、`c01/data/modes.toml` から写してください）。mode ごとにコンパイル済みの表を持ち、その mode に切り替えたときに初めて読みます。表を読めない mode に切り替えようとしたときは、エラー音が鳴って、いまの mode のままです。
 
-自分の設定は、同じ名前のファイルを置けば、同梱のものを置き換えられます。たとえば、片仮名の和漢混淆（片）は、`~/.config/c01/configs/hanwa-kata.toml` に
-
-```toml
-name = "和漢混淆（片）"
-description = "首辞のあとの仮名が片仮名"
-tail = ["katakana-hepburn"]
-```
-
-と書いて、`configs = ["default", "hanwa-kata", "direct", "blue"]` に加えます。設定ごとにコンパイル済みの表を持ち、その設定に切り替えたときに初めて読みます。表を読めない設定に切り替えようとしたときは、エラー音が鳴って、いまの設定のままです。
-
-`tail` は空にできます。そのとき、首辞だけで構成された候補（と pure）だけを受けつけます。仮名を含む複合首辞は、仮名の表が無いので、警告なしで除かれます。旧い `mode = "..."` は廃止しました（`config.toml` に残っていると、エラーで案内します）。
+`tail` は空にできます。そのとき、首辞だけで構成された候補（と pure）だけを受けつけます。仮名を含む複合首辞は、仮名の表が無いので、警告なしで除かれます。旧い `configs = [...]` と `mode = "..."` は廃止しました（`config.toml` に残っていると、エラーで案内します）。
 
 ### キー操作
 
@@ -116,7 +128,7 @@ tail = ["katakana-hepburn"]
 | Enter | 打ったキーのまま確定（英単語用） |
 | Esc | 書きかけを捨てる |
 | BackSpace | 1文字戻す |
-| Ctrl+Shift+M | 設定（config）を順に切り替える（`mode_keys`。設定で変更可） |
+| Ctrl+Shift+M | mode（モード）を順に切り替える（`mode_keys`。設定で変更可） |
 | 無変換 | pure（片仮名など）で確定する。押すたびに次の pure の表（設定の `pure_keys`） |
 
 解釈できないストロークでスペース・数字・記号を押すと、エラー音を鳴らし、何も入力しません（書きかけは残ります）。
@@ -240,10 +252,10 @@ ibus list-engine | grep c01        # 出れば登録できている
 ## コマンド
 
 ```
-c01 compile                       表のコンパイル（configs の設定を全部。-c で1つだけ）
-c01 try -- a ni giru              候補を確かめる（-c で設定、-t で尾辞の表を変えて試せる）
+c01 compile                       表のコンパイル（mode を全部。-m で1つだけ）
+c01 try -- a ni giru              候補を確かめる（-m で mode、-t で尾辞の表を変えて試せる）
 c01 kana FILE                     テキストの平仮名を片仮名に変えて表示（-i で書き換え、-r で逆、-o で出力先）
-c01 list                          選べる表・設定の名前と、データ置き場の場所
+c01 list                          選べる表と、mode の名前、データ置き場の場所
 c01 import-cangjie Cangjie5.txt   Cangjie5 を CSV に変換
 ```
 

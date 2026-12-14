@@ -22,19 +22,18 @@ from .config import (
     ConfigError,
     default_config_path,
     list_choices,
-    list_config_ids,
     load_config,
     user_data_dir,
 )
-from .configset import ConfigSet
+from .modeset import ModeSet
 from .core import Interpreter
 from .kana import hira_to_kata, kata_to_hira
 from .tables import TableError, compile_tables, load_or_compile, save_compiled
 
 
 def _load(args) -> tuple:
-    """-c で選んだ設定（なければ configs の先頭）。-t で尾辞の表を差し替えられる。"""
-    cfg = load_config(args.config, getattr(args, "use", None))
+    """-m で選んだ mode（なければ先頭の mode）。-t で尾辞の表を差し替えられる。"""
+    cfg = load_config(args.config, getattr(args, "mode", None))
     if getattr(args, "tail", None):
         cfg.tail = [s for s in args.tail.split(",") if s]
     cfg.validate()
@@ -60,11 +59,11 @@ def _compile_one(cfg) -> None:
 
 
 def cmd_compile(args) -> int:
-    """configs に並べた設定を、全部コンパイルする（-c で1つだけにもできる）。"""
-    if getattr(args, "use", None):
+    """mode を全部コンパイルする（-m で1つだけにもできる）。"""
+    if getattr(args, "mode", None):
         _compile_one(_load(args))
         return 0
-    for cfg in ConfigSet(args.config).configs:
+    for cfg in ModeSet(args.config).configs:
         _compile_one(cfg)
     return 0
 
@@ -87,13 +86,13 @@ def cmd_try(args) -> int:
     c = load_or_compile(cfg)
     interp = Interpreter(c, cfg.max_split_kanji)
     if cfg.direct:
-        print("直接入力の設定には、変換がありません", file=sys.stderr)
+        print("直接入力の mode には、変換がありません", file=sys.stderr)
         return 2
     if args.keys:
         for tok in " ".join(args.keys).split():
             _show(interp, tok, args.limit, cfg.pure_force)
         return 0
-    print(f"設定: {cfg.id}（{cfg.name}）。スペースで区切って打鍵列を入れる。空行で終了")
+    print(f"mode: {cfg.id}（{cfg.name}）。スペースで区切って打鍵列を入れる。空行で終了")
     while True:
         try:
             line = input("> ")
@@ -113,14 +112,12 @@ def cmd_list(args) -> int:
     print(f"利用者の表を置く場所: {user_data_dir()}")
     print(f"設定ファイル: {default_config_path()}")
     try:
-        cs = ConfigSet(None)
-        print("設定（モードキーで切り替える順）:")
+        cs = ModeSet(None)
+        print("mode（モードキーで切り替える順）:")
         for cfg in cs.configs:
             print(f"  {cfg.id}\t{cfg.name}\t{cfg.description}")
     except ConfigError as e:
-        print(f"設定: {e}")
-    others = [i for i in list_config_ids()]
-    print(f"選べる設定: {', '.join(others) if others else '(なし)'}")
+        print(f"mode: {e}")
     return 0
 
 
@@ -236,13 +233,13 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--config", help=f"設定ファイル（既定: {default_config_path()}）")
     sub = p.add_subparsers(dest="cmd", required=True)
 
-    s = sub.add_parser("compile", help="表をコンパイルする（configs の設定を全部。-c で1つだけ）")
-    s.add_argument("-c", "--use", metavar="設定", help="設定の名前（例: blue）")
+    s = sub.add_parser("compile", help="表をコンパイルする（mode を全部。-m で1つだけ）")
+    s.add_argument("-m", "--mode", metavar="mode", help="mode の名前（例: blue）")
     s.set_defaults(func=cmd_compile)
 
     s = sub.add_parser("try", help="変換の候補を確かめる")
     s.add_argument("keys", nargs="*", help="打鍵列（スペース区切りで複数）")
-    s.add_argument("-c", "--use", metavar="設定", help="設定の名前（例: blue。既定は configs の先頭）")
+    s.add_argument("-m", "--mode", metavar="mode", help="mode の名前（例: blue。既定は先頭の mode）")
     s.add_argument("-t", "--tail", help="尾辞の表の名前（例: katakana-hepburn。コンマで区切って複数。既定は設定のもの）")
     s.add_argument("-n", "--limit", type=int, default=12, help="表示する候補の最大数")
     s.set_defaults(func=cmd_try)

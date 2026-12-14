@@ -241,14 +241,25 @@ def test_old_config_keys_are_now_errors(tmp_path):
 
 def test_config_reads_toml(tmp_path):
     p = tmp_path / "c.toml"
-    p.write_text('configs = ["blue", "default"]\npage_size = 5\nerror_sound = "/x/e.wav"\n', encoding="utf-8")
-    cfg = load_config(p)  # configs の先頭（blue）の差が重なる
-    assert (cfg.id, cfg.name, cfg.tail, cfg.page_size, cfg.error_sound) == ("blue", "蒼", [], 5, "/x/e.wav")
-    assert load_config(p, "default").tail == ["hiragana-hepburn"] and load_config(p, "direct").direct
+    p.write_text(
+        'page_size = 5\nerror_sound = "/x/e.wav"\n'
+        '[mode.later]\norder = 2\nname = "後"\ntail = ["hiragana-hepburn"]\nhead = ["cangjie5"]\n'
+        '[mode.first]\norder = 1\nname = "先"\ntail = []\nhead = ["cangjie5"]\n',
+        encoding="utf-8",
+    )
+    cfg = load_config(p)  # order が最も小さい mode
+    assert (cfg.id, cfg.name, cfg.tail, cfg.page_size, cfg.error_sound) == ("first", "先", [], 5, "/x/e.wav")
+    assert load_config(p, "later").tail == ["hiragana-hepburn"]
+    with pytest.raises(ConfigError):
+        load_config(p, "nowhere")
 
 
 @pytest.mark.parametrize(
-    "body", ['mode = "default"', 'configs = []', 'head = ["cangjie5"]\npage_size = 0', 'head = ["cangjie5"]\nscript = "x"', "zzz = 1", "= broken"]
+    "body",
+    [
+        'mode = "default"', 'configs = ["default"]', 'head = ["cangjie5"]\npage_size = 0',
+        'head = ["cangjie5"]\nscript = "x"', "zzz = 1", "= broken", "name = \"x\"", "[mode.a]\nzzz = 1", "[mode.a]\norder = true",
+    ],
 )
 def test_config_rejects_bad_values(tmp_path, body):
     p = tmp_path / "c.toml"
@@ -410,9 +421,9 @@ def test_tail_list_in_toml(tmp_path):
     from c01.config import load_config
 
     p = tmp_path / "c.toml"
-    p.write_text('configs = ["direct"]\ntail = ["hiragana-hepburn", "katakana-hepburn"]\n', encoding="utf-8")
+    p.write_text('tail = ["hiragana-hepburn", "katakana-hepburn"]\n[mode.m]\n', encoding="utf-8")
     assert load_config(p).tail == ["hiragana-hepburn", "katakana-hepburn"]
-    p.write_text('configs = ["direct"]\ntail = "katakana-hepburn"\n', encoding="utf-8")
+    p.write_text('tail = "katakana-hepburn"\n[mode.m]\n', encoding="utf-8")
     assert load_config(p).tail == ["katakana-hepburn"]
-    p.write_text('configs = ["direct"]\ntail = []\n', encoding="utf-8")
+    p.write_text('tail = []\n[mode.m]\n', encoding="utf-8")
     assert load_config(p).tail == []  # 空でもよい（仮名を使わない設定）
